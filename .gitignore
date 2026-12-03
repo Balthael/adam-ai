@@ -1,5 +1,6 @@
 # Binaries
 /gentle-ai
+/adam-ai
 *.exe
 *.dll
 *.so

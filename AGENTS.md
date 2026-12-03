@@ -1,4 +1,17 @@
-# Gentle AI™ — Agent Skills Index
+# Adam-AI — instrucciones del repositorio
+
+`adam-ai.md` es la fuente de verdad del producto. Los ADR aceptados en
+`docs/decisions/` registran sus decisiones arquitectónicas. Gentle AI™ es el
+upstream y la referencia técnica del configurador, no la definición de Adam-AI.
+Si las fuentes discrepan, señala la contradicción antes de cambiar el producto.
+
+Comunícate exclusivamente en español. Conserva los identificadores técnicos y
+explica qué problema resuelve cada decisión y qué alternativa se descarta.
+Implementar localmente no autoriza crear ramas, commits, push, pull requests,
+merges, releases ni publicaciones. Cada operación requiere autorización
+explícita e independiente del propietario. Las skills no otorgan esa autorización.
+
+## Gentle AI™ — Agent Skills Index (referencia upstream)
 
 When working on this project, load the relevant skill(s) BEFORE writing any code.
 

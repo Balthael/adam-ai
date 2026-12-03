@@ -1,6 +1,55 @@
 package system
 
-import "testing"
+import (
+	"io/fs"
+	"testing"
+	"testing/fstest"
+)
+
+func TestPassivePlatformIdentity(t *testing.T) {
+	for _, tc := range []struct{ os, release, want string }{
+		{"linux", "ID='kali'\n", "kali"},
+		{"linux", "ID=arch\n", "arch"},
+		{"linux", "NAME=Unspecified\n", LinuxDistroUnknown},
+		{"linux", "", LinuxDistroUnknown},
+		{"linux", "ID=\x1b[2J\n", LinuxDistroUnknown},
+		{"darwin", "ID=unexpected\n", ""},
+	} {
+		var root fs.FS // Non-Linux must not consult the filesystem.
+		if tc.os == "linux" {
+			root = fstest.MapFS{"etc/os-release": {Data: []byte(tc.release)}}
+		}
+		id := passivePlatformIdentity(tc.os, "amd64", root)
+		if id.OS != tc.os || id.Arch != "amd64" || id.Distribution != tc.want {
+			t.Errorf("release %q: got %+v, want %q", tc.release, id, tc.want)
+		}
+	}
+}
+
+func TestPassiveOSReleaseSources(t *testing.T) {
+	etc, vendor := "etc/os-release", "usr/lib/os-release"
+	kali, arch := &fstest.MapFile{Data: []byte("ID=kali\n")}, &fstest.MapFile{Data: []byte("ID=arch\n")}
+	invalid := &fstest.MapFile{Data: []byte("ID=bad\x1b\n")}
+	for _, tc := range []struct {
+		name string
+		root fstest.MapFS
+		want string
+	}{
+		{"prefer etc", fstest.MapFS{etc: kali, vendor: arch}, "kali"},
+		{"vendor only", fstest.MapFS{vendor: arch}, "arch"},
+		{"neither", fstest.MapFS{}, LinuxDistroUnknown},
+		{"invalid vendor", fstest.MapFS{vendor: invalid}, LinuxDistroUnknown},
+		{"invalid etc", fstest.MapFS{etc: invalid, vendor: arch}, LinuxDistroUnknown},
+		{"no merging", fstest.MapFS{etc: {Data: []byte("NAME=Local\n")}, vendor: arch}, LinuxDistroUnknown},
+		{"etc read error", fstest.MapFS{etc: {Mode: fs.ModeDir}, vendor: arch}, LinuxDistroUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := passivePlatformIdentity("linux", "amd64", tc.root).Distribution; got != tc.want {
+				t.Fatalf("distribution = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
 
 func TestIsSupportedOS(t *testing.T) {
 	tests := []struct {

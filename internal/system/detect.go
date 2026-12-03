@@ -2,6 +2,8 @@ package system
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"runtime"
@@ -14,6 +16,38 @@ type SystemInfo struct {
 	Shell     string
 	Supported bool
 	Profile   PlatformProfile
+}
+
+// PlatformIdentity describes the running platform, not installation support.
+type PlatformIdentity struct {
+	OS, Arch, Distribution string
+}
+
+// PassivePlatformIdentity reads only kernel build identity and, on Linux,
+// os-release. It never probes tools, package managers, or host configuration.
+func PassivePlatformIdentity() PlatformIdentity {
+	return passivePlatformIdentity(runtime.GOOS, runtime.GOARCH, os.DirFS("/"))
+}
+
+func passivePlatformIdentity(goos, arch string, root fs.FS) PlatformIdentity {
+	p := PlatformIdentity{OS: goos, Arch: arch}
+	if goos != "linux" {
+		return p
+	}
+	p.Distribution = LinuxDistroUnknown
+	data, err := fs.ReadFile(root, "etc/os-release")
+	// os-release(5): the vendor file is a fallback, not a second source.
+	if errors.Is(err, fs.ErrNotExist) {
+		data, err = fs.ReadFile(root, "usr/lib/os-release")
+	}
+	if err == nil {
+		id := osReleaseID(string(data))
+		// Render an identifier, never arbitrary terminal input from os-release.
+		if len(id) <= 64 && strings.Trim(id, "abcdefghijklmnopqrstuvwxyz0123456789._-") == "" {
+			p.Distribution = id
+		}
+	}
+	return p
 }
 
 type PlatformProfile struct {
