@@ -17,7 +17,7 @@ import (
 // The traced process is the built product, not the Go toolchain. Build and
 // trace output stay outside the fixture so they cannot mask product writes.
 func TestPassiveExecutable(t *testing.T) {
-	root, err := filepath.Abs("../..")
+	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func TestPassiveExecutable(t *testing.T) {
 	goTool := func(args ...string) string {
 		t.Helper()
 		cmd := exec.Command("go", args...)
-		cmd.Dir = root
+		cmd.Dir = filepath.Join(root, "cmd/adam-ai")
 		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "GOWORK=off")
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
@@ -36,13 +36,39 @@ func TestPassiveExecutable(t *testing.T) {
 		}
 		return string(out)
 	}
-	goTool("build", "-buildvcs=false", "-mod=readonly", "-o", binary, "./cmd/adam-ai")
-	packages := goTool("list", "-buildvcs=false", "-mod=readonly", "-deps", "-f", "{{if not .Standard}}{{.Dir}}{{end}}", "./cmd/adam-ai")
-	allowed := map[string]bool{"cmd/adam-ai": true, "internal/model": true, "internal/catalog": true, "internal/system": true, "internal/copilotconfig": true}
-	for _, dir := range strings.Split(strings.TrimSpace(packages), "\n") {
-		pkg, err := filepath.Rel(root, dir)
-		if err != nil || !allowed[pkg] {
-			t.Fatalf("unexpected dependency: %s", dir)
+	goTool("build", "-buildvcs=false", "-mod=readonly", "-o", binary, ".")
+	// Local replacements are limited to the shared root and Adam's color patch.
+	packages := goTool("list", "-buildvcs=false", "-mod=readonly", "-deps", "-f",
+		`{{if not .Standard}}{{if .Module.Main}}{{.Dir}}{{else if .Module.Replace}}{{.Dir}}|{{.Module.Replace.Dir}}{{else}}{{.ImportPath}}@{{.Module.Version}}{{end}}{{end}}`, ".")
+	allowed := map[string]bool{
+		"cmd/adam-ai": true, "internal/model": true, "internal/catalog": true, "internal/system": true, "internal/copilotconfig": true,
+		"internal/tui/layout": true,
+	}
+	visualDeps, err := os.ReadFile("charm_linux_deps.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pkg := range strings.Fields(string(visualDeps)) {
+		allowed[pkg] = true
+	}
+	for _, pkg := range strings.Split(strings.TrimSpace(packages), "\n") {
+		if dir, replacement, ok := strings.Cut(pkg, "|"); ok {
+			if dir == filepath.Join(root, "cmd/adam-ai/third_party/colorprofile") && replacement == dir {
+				continue // Sole approved, module-local passive color patch.
+			}
+			if replacement != root {
+				t.Fatalf("unexpected local replacement: %s", replacement)
+			}
+			pkg = dir
+		}
+		if filepath.IsAbs(pkg) {
+			pkg, err = filepath.Rel(root, pkg)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !allowed[pkg] {
+			t.Fatalf("unexpected dependency: %s", pkg)
 		}
 	}
 	home, path := filepath.Join(scratch, "home"), filepath.Join(scratch, "bin")
@@ -70,7 +96,7 @@ func TestPassiveExecutable(t *testing.T) {
 	before := snapshot(t, home)
 	probe := filepath.Join(path, "opencode")
 	canary := "#!/bin/sh\n: > \"$HOME/PROGRAM_RAN\"\n"
-	for _, name := range []string{"engram", "git", "gh", "npm", "gentle-ai"} {
+	for _, name := range []string{"engram", "git", "gh", "npm", "gentle-ai", "tmux"} {
 		write(filepath.Join(path, name), canary, 0700)
 	}
 	tracer, err := exec.LookPath("strace")
@@ -116,6 +142,11 @@ func TestPassiveExecutable(t *testing.T) {
 		if after := snapshot(t, home); !reflect.DeepEqual(before, after) {
 			t.Fatalf("%v changed the existing home", tc.args)
 		}
+	}
+	testTerminal(t, tracer, binary, home, path)
+	testStaticRedirects(t, binary, home, path)
+	if after := snapshot(t, home); !reflect.DeepEqual(before, after) {
+		t.Fatal("terminal sessions changed the existing home")
 	}
 }
 

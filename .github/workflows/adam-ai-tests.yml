@@ -1,0 +1,47 @@
+name: Adam-AI tests
+
+# Shared packages live outside cmd/adam-ai: do not filter by path.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  adam-ai-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: local
+      GOWORK: "off"
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+        with:
+          go-version-file: cmd/adam-ai/go.mod
+          cache: false
+
+      - name: Prepare Linux executable tests
+        run: |
+          if ! command -v strace >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends strace
+          fi
+          go -C cmd/adam-ai mod download
+          go -C cmd/adam-ai mod verify
+
+      - name: Build Adam and test its passive preview
+        run: |
+          go -C cmd/adam-ai build -mod=readonly -o "$RUNNER_TEMP/adam-ai" .
+          go -C cmd/adam-ai test -mod=readonly -count=1 ./... github.com/charmbracelet/colorprofile
+
+      - name: Test shared packages in the root module
+        run: >-
+          go test -mod=readonly -count=1
+          ./internal/catalog ./internal/model ./internal/system ./internal/copilotconfig
+          ./internal/tui/layout ./internal/tui/screens

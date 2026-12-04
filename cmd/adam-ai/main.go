@@ -18,7 +18,8 @@ Uso: adam-ai [preview]
      adam-ai --help
      adam-ai --version
 
-Sin argumentos, muestra la misma vista previa. Solo observa la plataforma
+Sin argumentos, abre el menú si la entrada y la salida son terminales.
+En una tubería, o con preview, muestra el informe estático. Solo observa la plataforma
 y busca OpenCode en PATH; no ejecuta el cliente ni instala componentes.
 `
 
@@ -39,7 +40,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		host := string(model.AgentOpenCode)
 		found := system.DetectTools(context.Background(), []string{host})[host].Installed
-		report = renderCore(platform, found)
+		o := observation{platform, found, catalog.AdamCorePreview()}
+		if len(args) == 0 {
+			if used, err := interactive(os.Stdin, stdout, o); used {
+				if err != nil {
+					fmt.Fprintln(stderr, "Adam-AI: unable to complete the terminal preview:", err)
+					return 1
+				}
+				return 0
+			}
+		}
+		report = renderCore(o)
 	default:
 		fmt.Fprintln(stderr, "Adam-AI: argumentos no admitidos. Consulta adam-ai --help.")
 		return 2
@@ -51,21 +62,28 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func renderCore(platform system.PlatformIdentity, found bool) string {
-	distro := platform.Distribution
+// Both interfaces receive the same passive observation, captured once per run.
+type observation struct {
+	platform system.PlatformIdentity
+	found    bool
+	core     []catalog.Component
+}
+
+func renderCore(o observation) string {
+	distro := o.platform.Distribution
 	if distro == system.LinuxDistroUnknown {
 		distro = "no determinada"
 	}
 	var b strings.Builder
 	fmt.Fprintln(&b, "Adam-AI · Vista previa local")
-	fmt.Fprintf(&b, "Detectado: Linux / %s · distribución: %s\n", platform.Arch, distro)
-	if found {
+	fmt.Fprintf(&b, "Detectado: Linux / %s · distribución: %s\n", o.platform.Arch, distro)
+	if o.found {
 		fmt.Fprintln(&b, "OpenCode: ejecutable encontrado en PATH; no se ha ejecutado.")
 	} else {
 		fmt.Fprintln(&b, "OpenCode: No se encontró un ejecutable utilizable en PATH.")
 	}
 	fmt.Fprintln(&b, "\nCore previsto (no se ha comprobado su instalación):")
-	for _, component := range catalog.AdamCorePreview() {
+	for _, component := range o.core {
 		fmt.Fprintf(&b, "  - %s\n", component.Name)
 	}
 	fmt.Fprintln(&b, "\nNo verificado: versión de OpenCode, agentes, modelos, MCP, permisos efectivos y Engram.")

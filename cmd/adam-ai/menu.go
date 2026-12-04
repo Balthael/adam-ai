@@ -1,0 +1,134 @@
+package main
+
+import (
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
+)
+
+var options = [...]string{"Start setup", "Environment check", "AI clients", "Security profiles", "About", "Quit"}
+
+// Zero is the main page; the numbered detail pages have no action callbacks.
+type menu struct {
+	page, cursor, scroll int
+	width, height        int
+	observed             observation
+}
+
+func (menu) Init() tea.Cmd { return nil }
+
+func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch v := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = max(1, v.Width), max(1, v.Height)
+	case tea.KeyPressMsg:
+		action := v.String()
+		switch {
+		case key.Matches(v, keys.quit):
+			action = "quit"
+		case key.Matches(v, keys.back):
+			action = "back"
+		case key.Matches(v, keys.up):
+			action = "up"
+		case key.Matches(v, keys.down):
+			action = "down"
+		case key.Matches(v, keys.open):
+			action = "select"
+		}
+		if m.input(action) {
+			return m, tea.Quit
+		}
+	}
+	if m.page != 0 && m.scroll > 0 {
+		rows, room := m.detailRows(m.observed, m.width, m.height)
+		m.scroll = min(m.scroll, max(0, len(rows)-room))
+	}
+	return m, nil
+}
+
+func (m menu) View() tea.View {
+	v := tea.NewView(m.view(m.observed, m.width, m.height))
+	v.AltScreen = true
+	return v
+}
+
+func (m *menu) input(key string) (quit bool) {
+	switch key {
+	case "quit":
+		return true
+	case "back":
+		m.page, m.scroll = 0, 0
+	case "up", "down":
+		delta := 1
+		if key == "up" {
+			delta = -1
+		}
+		if m.page == 0 {
+			m.cursor = (m.cursor + delta + len(options)) % len(options)
+		} else {
+			m.scroll = max(0, m.scroll+delta)
+		}
+	default:
+		if m.page != 0 {
+			return false
+		}
+		if len(key) == 1 && key[0] >= '1' && key[0] <= '6' {
+			m.cursor = int(key[0] - '1')
+		} else if key != "select" {
+			return false
+		}
+		if m.cursor == len(options)-1 {
+			return true
+		}
+		m.page, m.scroll = m.cursor+1, 0
+	}
+	return false
+}
+
+func (o observation) clientStatus() string {
+	if o.found {
+		return "OpenCode: found in PATH"
+	}
+	return "OpenCode: not found in PATH"
+}
+
+// Translate labels, not profile membership. Unknown entries retain their
+// catalogue label; neither interface gets to add components to Core.
+func englishLabel(c catalog.Component) string {
+	switch c.ID {
+	case "scope-permissions":
+		return "Scope and permissions"
+	case "core-skills":
+		return "Core skills"
+	case "engram":
+		return "Engram memory"
+	default:
+		return c.Name
+	}
+}
+
+func (o observation) details(page int) []string {
+	switch page {
+	case 1, 4:
+		title := "Core setup preview"
+		if page == 4 {
+			title = "Security profiles / Core"
+		}
+		lines := []string{title, "", "Planned components (not verified as installed):"}
+		for _, c := range o.core {
+			lines = append(lines, "  - "+englishLabel(c))
+		}
+		return append(lines, "", "No installation plan is executed. Scope is not enforced.")
+	case 2:
+		return []string{"Environment check", "", "OS: Linux", "Architecture: " + o.platform.Arch,
+			"Distribution: " + o.platform.Distribution, o.clientStatus(), "", "Passive observation only; no programs executed."}
+	case 3:
+		return []string{"AI clients", "", o.clientStatus(), "", "Version, compatibility and integration are not verified."}
+	case 5:
+		return []string{"About ADAM-AI", "", "Agentic Pentesting Environment Configurator", "Development build / MIT License",
+			"Technical upstream: Gentle AI v5.0.0 (Gentleman Programming).", "", "Scope-first. Evidence-first. Human-controlled.",
+			"These are design principles, not operational security controls."}
+	}
+	return nil
+}

@@ -5,9 +5,9 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/layout"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/styles"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/update"
-	"github.com/rivo/uniseg"
 )
 
 const (
@@ -275,19 +275,13 @@ func renderWelcomeText(style lipgloss.Style, text string, width int) string {
 }
 
 func renderWelcomeOptions(options []string, cursor int, width int) string {
-	if width <= 0 {
-		return renderOptions(options, cursor)
-	}
-
 	var b strings.Builder
 	for idx, option := range options {
-		prefix := "  "
 		style := styles.UnselectedStyle
 		if idx == cursor {
-			prefix = styles.Cursor
 			style = styles.SelectedStyle
 		}
-		for _, line := range wrapPlainLine(prefix+option, width) {
+		for _, line := range layout.OptionLines(option, idx == cursor, styles.Cursor, width, lipgloss.Width) {
 			b.WriteString(style.Render(line))
 			b.WriteByte('\n')
 		}
@@ -514,66 +508,5 @@ func splitAdvisoryFeatures(text string) []string {
 }
 
 func wrapPlainLine(line string, width int) []string {
-	if lipgloss.Width(line) <= width {
-		return []string{line}
-	}
-
-	words := strings.Fields(line)
-	if len(words) == 0 {
-		return []string{""}
-	}
-
-	var lines []string
-	var current strings.Builder
-	for _, word := range words {
-		wordWidth := lipgloss.Width(word)
-		currentWidth := lipgloss.Width(current.String())
-		if wordWidth > width {
-			if currentWidth > 0 {
-				lines = append(lines, current.String())
-				current.Reset()
-			}
-			lines = append(lines, hardWrapWord(word, width)...)
-			continue
-		}
-		if currentWidth == 0 {
-			current.WriteString(word)
-			continue
-		}
-		if currentWidth+1+wordWidth > width {
-			lines = append(lines, current.String())
-			current.Reset()
-			current.WriteString(word)
-			continue
-		}
-		current.WriteString(" ")
-		current.WriteString(word)
-	}
-	if current.Len() > 0 {
-		lines = append(lines, current.String())
-	}
-	return lines
-}
-
-func hardWrapWord(word string, width int) []string {
-	lines := make([]string, 0)
-	var current strings.Builder
-	currentWidth := 0
-
-	graphemes := uniseg.NewGraphemes(word)
-	for graphemes.Next() {
-		cluster := graphemes.Str()
-		clusterWidth := lipgloss.Width(cluster)
-		if currentWidth > 0 && currentWidth+clusterWidth > width {
-			lines = append(lines, current.String())
-			current.Reset()
-			currentWidth = 0
-		}
-		current.WriteString(cluster)
-		currentWidth += clusterWidth
-	}
-	if current.Len() > 0 {
-		lines = append(lines, current.String())
-	}
-	return lines
+	return layout.Wrap(line, width, lipgloss.Width)
 }

@@ -5,16 +5,7 @@ import (
 )
 
 func renderOptions(options []string, cursor int) string {
-	output := ""
-	for idx, option := range options {
-		if idx == cursor {
-			output += styles.SelectedStyle.Render(styles.Cursor+option) + "\n"
-		} else {
-			output += styles.UnselectedStyle.Render("  "+option) + "\n"
-		}
-	}
-
-	return output
+	return renderWelcomeOptions(options, cursor, 0)
 }
 
 func RenderOperationRunning(title, detail string, spinnerFrame int) string {
