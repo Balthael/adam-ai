@@ -14,6 +14,7 @@ type menu struct {
 	page, cursor, scroll int
 	width, height        int
 	observed             observation
+	setup                setupFlow
 }
 
 func (menu) Init() tea.Cmd { return nil }
@@ -58,30 +59,51 @@ func (m *menu) input(key string) (quit bool) {
 	case "quit":
 		return true
 	case "back":
+		if m.setup.expanded {
+			m.setup.expanded = false
+			m.scroll = 0
+			return false
+		}
 		m.page, m.scroll = 0, 0
+		m.setup.show("")
 	case "up", "down":
 		delta := 1
 		if key == "up" {
 			delta = -1
 		}
 		if m.page == 0 {
-			m.cursor = (m.cursor + delta + len(options)) % len(options)
+			m.cursor = (m.cursor + delta + len(m.names())) % len(m.names())
 		} else {
 			m.scroll = max(0, m.scroll+delta)
 		}
 	default:
 		if m.page != 0 {
+			if m.setup.screen != "" {
+				if m.setup.screen == "confirm" && (key == "y" || key == "Y") && !m.confirmationFits(m.width, m.height) {
+					return false
+				}
+				if !m.setup.expanded && (m.setup.screen == "result" || m.setup.screen == "verify") && key == "select" {
+					m.page, m.scroll = 0, 0
+					m.setup.show("")
+					return false
+				}
+				m.setup.input(key)
+				m.scroll = 0
+			}
 			return false
 		}
-		if len(key) == 1 && key[0] >= '1' && key[0] <= '6' {
+		if len(key) == 1 && key[0] >= '1' && int(key[0]-'1') < len(m.names()) {
 			m.cursor = int(key[0] - '1')
 		} else if key != "select" {
 			return false
 		}
-		if m.cursor == len(options)-1 {
+		if m.cursor == len(m.names())-1 {
 			return true
 		}
 		m.page, m.scroll = m.cursor+1, 0
+		if m.setup.review != nil && (m.cursor == 0 || m.cursor == 5) {
+			m.setup.open(m.cursor == 5)
+		}
 	}
 	return false
 }
@@ -119,7 +141,7 @@ func (o observation) details(page int) []string {
 		for _, c := range o.core {
 			lines = append(lines, "  - "+englishLabel(c))
 		}
-		return append(lines, "", "No installation plan is executed. Scope is not enforced.")
+		return append(lines, "", "No installation plan is executed. Scope is not enforced.", "Project installation is unavailable outside the isolated test lab.")
 	case 2:
 		return []string{"Environment check", "", "OS: Linux", "Architecture: " + o.platform.Arch,
 			"Distribution: " + o.platform.Distribution, o.clientStatus(), "", "Passive observation only; no programs executed."}

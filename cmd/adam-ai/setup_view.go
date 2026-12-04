@@ -1,0 +1,156 @@
+package main
+
+import (
+	"strings"
+
+	lg "charm.land/lipgloss/v2"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/tui/layout"
+)
+
+// These are direct keyboard actions, not another selection cursor. Enter on
+// the plan only opens confirmation; it is deliberately absent on confirmation.
+func (f setupFlow) actions() []string {
+	if f.expanded {
+		return []string{"Esc Back", "↑↓ Scroll"}
+	}
+	switch f.screen {
+	case "choose":
+		return []string{"Enter Select", "Esc Back"}
+	case "details":
+		return []string{"Enter Show plan", "Esc Back"}
+	case "plan":
+		a := []string{}
+		if f.plan.actionable() {
+			label := "Enter Install"
+			if f.remove {
+				label = "Enter Remove"
+			}
+			a = append(a, label)
+		}
+		return append(a, "D View details", "N Cancel")
+	case "confirm":
+		return []string{"Y Confirm", "D View details", "N Cancel"}
+	case "manage":
+		a := []string{"V Verify"}
+		if f.plan.actionable() {
+			a = append(a, "R Remove")
+		}
+		return append(a, "D View details", "Esc Back")
+	case "verify":
+		return []string{"Enter Finish", "D View details", "V Verify again"}
+	default:
+		a := []string{"Enter Finish"}
+		if len(f.advanced) > 0 {
+			a = append(a, "D View details", "V Verify")
+		}
+		return a
+	}
+}
+func (f setupFlow) footer(width int) string {
+	var rows []string
+	line := ""
+	for i, a := range f.actions() {
+		k, label, _ := strings.Cut(a, " ")
+		style := text
+		if i == 0 {
+			style = focus.Bold(true)
+		}
+		buttonText := "[" + k + "] " + label
+		if width < 30 {
+			if label == "View details" {
+				label = "Details"
+			}
+			buttonText = k + " " + label
+		}
+		button := style.Render(buttonText)
+		if line != "" && lg.Width(line)+2+lg.Width(button) > width {
+			rows = append(rows, line)
+			line = ""
+		}
+		if line != "" {
+			line += "  "
+		}
+		line += button
+	}
+	return strings.Join(append(rows, line), "\n")
+}
+func (m menu) setupRows(width, height int) ([]string, int) {
+	width = max(1, min(width, 96))
+	room := height - 1 - lg.Height(m.setup.footer(width))
+	if height < 6 {
+		room++
+	} // omit the brand line, not the actions
+	if richView(width, height) {
+		width -= 4
+		room -= 4
+	}
+	lines := m.setup.lines
+	if m.setup.expanded {
+		lines = append([]string{"Advanced details", ""}, m.setup.advanced...)
+	}
+	var rows []string
+	for i, line := range lines {
+		s := text
+		switch {
+		case i == 0:
+			s = title
+		case strings.Contains(line, "Engagement Intake  /  Skill"):
+			s = text.Bold(true)
+		case line == "Conflict: none":
+			s = positive
+		case strings.HasPrefix(line, "Conflict:") || strings.HasPrefix(line, "Failed:"):
+			s = blocked
+		case strings.HasPrefix(line, "Attention:") || strings.Contains(line, "not verified"):
+			s = warning
+		case strings.HasPrefix(line, "File verified") || strings.HasPrefix(line, "No conflicts"):
+			s = positive
+		case strings.HasPrefix(line, "Workspace:") || strings.HasPrefix(line, "OpenCode  /"):
+			s = subtle
+		}
+		for _, r := range layout.Wrap(line, width, lg.Width) {
+			rows = append(rows, s.Render(r))
+		}
+	}
+	return rows, max(1, room)
+}
+
+// Use the same wrapped rows and footer as the real view, not a nominal
+// minimum terminal size. Long workspace names must fit as well.
+func (m menu) confirmationFits(w, h int) bool {
+	if w < 17 || h < 4 || m.setup.expanded || m.setup.plan.conflict != "" {
+		return false
+	}
+	rows, room := m.setupRows(w, h)
+	return len(rows) <= room
+}
+
+func (m menu) setupView(w, h int) string {
+	if m.setup.screen == "confirm" && !m.setup.expanded && !m.confirmationFits(w, h) {
+		return warning.Render("Resize to confirm") + "\n" + strings.Join(layout.Wrap("D Details  N Cancel", w, lg.Width), "\n")
+	}
+	header := title.Render("ADAM-AI") + "  /  " + subtle.Render("PROJECT SETUP")
+	if w < 30 {
+		header = title.Render("ADAM-AI / SETUP")
+	}
+	footer := m.setup.footer(w)
+	rows, room := m.setupRows(w, h)
+	if len(rows) > room && !m.setup.expanded && h >= 6 {
+		hint := subtle.Render("↑↓ Scroll")
+		if lg.Width(header)+2+lg.Width(hint) <= w {
+			header += "  " + hint
+		} else {
+			header = hint
+		}
+	}
+	start := min(m.scroll, max(0, len(rows)-room))
+	body := strings.Join(rows[start:min(len(rows), start+room)], "\n")
+	if h < 6 {
+		return body + "\n" + footer
+	}
+	sep := "\n"
+	if richView(w, h) {
+		body = panel.Width(w).Render(body)
+		sep = "\n\n"
+	}
+	return strings.Join([]string{header, body, footer}, sep)
+}

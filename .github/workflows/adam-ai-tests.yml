@@ -37,6 +37,7 @@ jobs:
 
       - name: Build Adam and test its passive preview
         run: |
+          umask 0022
           go -C cmd/adam-ai build -mod=readonly -o "$RUNNER_TEMP/adam-ai" .
           go -C cmd/adam-ai test -mod=readonly -count=1 ./... github.com/charmbracelet/colorprofile
 
@@ -44,4 +45,4 @@ jobs:
         run: >-
           go test -mod=readonly -count=1
           ./internal/catalog ./internal/model ./internal/system ./internal/copilotconfig
-          ./internal/tui/layout ./internal/tui/screens
+          ./internal/tui/layout ./internal/tui/screens ./internal/managedownership ./internal/pipeline

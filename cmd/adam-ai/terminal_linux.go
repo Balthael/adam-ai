@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/term"
+	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/intake"
 )
 
 // Only the no-argument branch may run a Tea program. Never reopen /dev/tty
@@ -22,7 +23,30 @@ func interactive(in *os.File, output io.Writer, o observation) (bool, error) {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT, syscall.SIGTSTP)
 	defer stop()
-	m := menu{observed: o, width: 80, height: 24}
+	m := menu{observed: o} // Size is unknown until Bubble Tea reports the terminal dimensions.
+	if lab := os.Getenv("ADAM_AI_LAB"); lab != "" {
+		m.setup.review = func(remove bool) (setupPlan, error) {
+			cwd, e := os.Getwd()
+			if e != nil {
+				return setupPlan{}, e
+			}
+			s, e := intake.NewSite(lab, os.Getenv("HOME"), cwd, os.Getenv("XDG_STATE_HOME"))
+			if e != nil {
+				return setupPlan{}, e
+			}
+			p, e := s.Preview(remove)
+			if e != nil {
+				return setupPlan{}, e
+			}
+			info := p.Overview()
+			view := setupPlan{lines: p.Lines(), inspection: p.Inspection(), workspace: info.Workspace,
+				present: info.Present, managed: info.Managed, verified: info.Verified, conflict: p.Conflict}
+			if p.Changes() {
+				view.apply = func() error { return s.Apply(p, true) }
+			}
+			return view, nil
+		}
+	}
 	env := []string{} // Non-nil even if no color hints are set: do not inherit the full environment.
 	for _, name := range []string{"TERM", "COLORTERM", "NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "TERM_PROGRAM"} {
 		if value, set := os.LookupEnv(name); set {

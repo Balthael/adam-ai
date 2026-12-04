@@ -45,7 +45,7 @@ var contexts = [...]string{
 }
 
 func (m menu) context(o observation, w int) string {
-	info := []string{title.Render("02 / CONTEXT"), "", text.Bold(true).Render(options[m.cursor]), text.Width(w).Render(contexts[m.cursor]), ""}
+	info := []string{title.Render("02 / CONTEXT"), "", text.Bold(true).Render(m.names()[m.cursor]), text.Width(w).Render(m.contextText()), ""}
 	switch m.cursor {
 	case 0, 3:
 		info = append(info, warning.Render("Planned / not verified"), text.Render(fmt.Sprintf("Core: %d components", len(o.core))))
@@ -60,7 +60,9 @@ func (m menu) context(o observation, w int) string {
 	case 4:
 		info = append(info, subtle.Render("Development build / MIT"))
 	case 5:
-		info = append(info, subtle.Render("Read-only session"))
+		if m.setup.review == nil {
+			info = append(info, subtle.Render("Read-only session"))
+		}
 	}
 	return strings.Join(info, "\n")
 }
@@ -87,7 +89,7 @@ func hints(w int, detail bool) string {
 }
 
 func (m menu) navRows(w int) (rows []string, selected int) {
-	for i, name := range options {
+	for i, name := range m.names() {
 		style := text
 		if i == m.cursor {
 			selected = len(rows)
@@ -105,6 +107,9 @@ func richView(w, h int) bool { return w >= 76 && h >= 20 }
 // Account for the header, help line and, on large screens, the border and
 // blank separators. Navigation and rendering must use the same scroll limit.
 func (m menu) detailRows(o observation, w, h int) ([]string, int) {
+	if m.setup.screen != "" {
+		return m.setupRows(w, h)
+	}
 	w = max(1, min(w, 96))
 	room := max(1, h-2)
 	if richView(w, h) {
@@ -112,7 +117,8 @@ func (m menu) detailRows(o observation, w, h int) ([]string, int) {
 		room = h - 9
 	}
 	var rows []string
-	for i, line := range o.details(m.page) {
+	lines := o.details(m.page)
+	for i, line := range lines {
 		s := text
 		switch {
 		case i == 0:
@@ -137,10 +143,19 @@ func (m menu) view(o observation, w, h int) string {
 	if w < 17 || h < 4 {
 		return blocked.MaxWidth(w).MaxHeight(1).Render("Resize or quit")
 	}
+	if m.page != 0 && m.setup.screen != "" {
+		return m.setupView(w, h)
+	}
 	rich := richView(w, h)
-	header := title.Render("ADAM-AI") + " | " + warning.Render("PREVIEW")
+	label := "PREVIEW"
+	largeLabel := "READ-ONLY PREVIEW"
+	if m.setup.review != nil {
+		label = "TEST LAB"
+		largeLabel = "LOCAL TEST LAB"
+	}
+	header := title.Render("ADAM-AI") + " | " + warning.Render(label)
 	if rich {
-		identity := title.Render("ADAM-AI") + "  /  " + warning.Render("READ-ONLY PREVIEW") + "\n" + text.Render("Agentic Pentesting Environment Configurator") + "\n" + subtle.Render("Scope-first / Evidence-first / Human-controlled")
+		identity := title.Render("ADAM-AI") + "  /  " + warning.Render(largeLabel) + "\n" + text.Render("Agentic Pentesting Environment Configurator") + "\n" + subtle.Render("Scope-first / Evidence-first / Human-controlled")
 		header = lg.JoinHorizontal(lg.Top, title.Render(wordmark), "  ", identity) + "\n" + subtle.Render("Linux / "+o.platform.Arch+" / "+o.platform.Distribution)
 	}
 	var body string
@@ -151,7 +166,7 @@ func (m menu) view(o observation, w, h int) string {
 		body = lg.JoinHorizontal(lg.Top, panel.Width(left).Render(title.Render("01 / NAVIGATION")+"\n\n"+strings.Join(rows, "\n")), "  ", panel.Width(right).Render(m.context(o, right-4)))
 	} else if m.page == 0 {
 		if h >= 12 && w >= 28 {
-			header += "\n" + subtle.Render("Linux / "+o.platform.Arch) + "\n" + text.MaxWidth(w).MaxHeight(1).Render(contexts[m.cursor])
+			header += "\n" + subtle.Render("Linux / "+o.platform.Arch) + "\n" + text.MaxWidth(w).MaxHeight(1).Render(m.contextText())
 		}
 		rows, selected := m.navRows(w)
 		room := max(1, h-lg.Height(header)-1)
