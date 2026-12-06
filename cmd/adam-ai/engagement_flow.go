@@ -20,6 +20,7 @@ type records interface {
 type engagementFlow struct {
 	store                             records
 	display                           *reviewDisplay
+	cards                             *cardLab
 	now                               func() time.Time
 	screen, notice, input, target     string
 	index, scroll                     int
@@ -31,8 +32,10 @@ type engagementFlow struct {
 	saveTitle, saveAction, saveDetail string
 }
 
+func visualReview(screen string) bool { return screen == "review" || screen == "card-review" }
+
 func (f *engagementFlow) show(screen string) {
-	if f.screen == "review" || screen == "review" {
+	if visualReview(f.screen) || visualReview(screen) {
 		f.display.reset()
 	}
 	f.screen, f.notice, f.scroll = screen, "", 0
@@ -124,6 +127,9 @@ func (f *engagementFlow) key(v tea.KeyPressMsg, w, h int) bool {
 	if k == "q" {
 		return true
 	}
+	if f.cards != nil && f.cardKey(k, w, h) {
+		return false
+	}
 	if k == "esc" {
 		switch f.screen {
 		case "list", "error", "save-error":
@@ -191,8 +197,7 @@ func (f *engagementFlow) key(v tea.KeyPressMsg, w, h int) bool {
 		if k != "a" && k != "y" {
 			return false
 		}
-		_, rows, room, _, _ := f.layout(w, h)
-		if w < 35 || h < 9 || !f.display.allowed(f.reviewPage(w, h, rows, room)) {
+		if !f.reviewPresented(w, h) {
 			f.notice = reviewHint
 			return false
 		}

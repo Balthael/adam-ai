@@ -26,6 +26,7 @@ def exercise(profile, binary, root):
         "HOME": str(home), "XDG_STATE_HOME": str(home), "XDG_CONFIG_HOME": str(home),
         "OPENCODE_CONFIG_DIR": str(home), "ADAM_AI_LAB": str(home),
         "ADAM_AI_U4_LAB": "1" if profile == "u3" else "0",
+        "ADAM_AI_U5_LAB": "0" if profile == "u5" else "1",
     }
     master, slave = pty.openpty()
     try:
@@ -59,6 +60,16 @@ def exercise(profile, binary, root):
                                   (b"r", "Review before saving"), (b"y", "Engagement saved")]:
                     os.write(master, key)
                     expect(text)
+                os.write(master, b"p")
+                if profile == "u5":
+                    expect("No request in this session")
+                    os.write(master, b"c")
+                    expect("Create card request")
+                    os.write(master, b"r")
+                    expect("This engagement is still a draft")
+                else:
+                    os.write(master, b"d")
+                    expect("Scope and rules")  # P did not expose U5 in U4.
                 os.write(master, b"q")
             if proc.wait(timeout=8) != 0:
                 raise AssertionError("launcher did not exit successfully")
@@ -71,7 +82,7 @@ def exercise(profile, binary, root):
         os.close(slave)
     data = trace.read_bytes()
     accessed = bool(re.search(rb'"(?:[^"\n]*/)?engagements(?:/[^"\n]*)?"', data))
-    assert accessed == (profile == "u4"), (profile, accessed)
+    assert accessed == (profile != "u3"), (profile, accessed)
     assert b'execve("/adam"' in data
     assert os.fsencode(home) not in data, "launcher accessed the synthetic outside HOME"
     assert list(home.iterdir()) == [home / "sentinel"] and (home / "sentinel").read_bytes() == b"synthetic"
@@ -81,5 +92,5 @@ def exercise(profile, binary, root):
 if __name__ == "__main__":
     binary = Path(sys.argv[1]).resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="adam-profile-test.", dir="/tmp") as scratch:
-        for profile in ("u3", "u4"):
+        for profile in ("u3", "u4", "u5"):
             exercise(profile, binary, Path(scratch) / profile)

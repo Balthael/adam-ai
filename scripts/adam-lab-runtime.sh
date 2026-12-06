@@ -5,7 +5,8 @@ umask 0022
 case "${1:-}" in
   u3) profile=u3; engagements=0 ;;
   u4) profile=u4; engagements=1 ;;
-  *) echo "Expected a lab profile: u3 or u4." >&2; exit 2 ;;
+  u5) profile=u5; engagements=1 ;;
+  *) echo "Expected a lab profile: u3, u4 or u5." >&2; exit 2 ;;
 esac
 shift
 test "$#" -le 1 || { echo "Usage: sh scripts/adam-$profile-lab.sh [binary]" >&2; exit 2; }
@@ -33,9 +34,12 @@ else
 fi
 test -f "$bin" && test -x "$bin" || { echo "Expected an executable file." >&2; exit 1; }
 base=/tmp/adam-$profile
+set --
+if test "$profile" = u5; then set -- --setenv ADAM_AI_U5_LAB 1; fi
 exec bwrap --die-with-parent --unshare-all --ro-bind /usr /usr --symlink usr/bin /bin \
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp \
   --bind "$lab" "$base" --ro-bind "$bin" /adam --chdir "$base/workspace" --clearenv \
   --setenv HOME "$base/home" --setenv XDG_STATE_HOME "$base/home/.local/state" \
   --setenv ADAM_AI_LAB "$base" --setenv ADAM_AI_U4_LAB "$engagements" \
+  "$@" \
   --setenv PATH /usr/bin:/bin --setenv TERM "${TERM:-xterm-256color}" -- /adam

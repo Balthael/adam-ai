@@ -23,10 +23,10 @@ def pump(seconds):
 
 
 class ReviewPTY:
-    def __init__(self, binary, lab):
+    def __init__(self, binary, lab, *, cards=False, reopen=False):
         home, work = lab / "home", lab / "workspace"
-        home.mkdir(mode=0o700)
-        work.mkdir(mode=0o700)
+        home.mkdir(mode=0o700, exist_ok=reopen)
+        work.mkdir(mode=0o700, exist_ok=reopen)
         self.records = home / "state/adam-ai/engagements"
         self.window, self.term = Gtk.Window(), Vte.Terminal()
         self.term.set_scrollback_lines(0)
@@ -36,6 +36,8 @@ class ReviewPTY:
         self.window.show_all()
         env = [f"HOME={home}", f"XDG_STATE_HOME={home}/state", f"ADAM_AI_LAB={lab}",
                "ADAM_AI_U4_LAB=1", "TERM=xterm-256color", "LANG=C.UTF-8", "PATH=/none"]
+        if cards:
+            env.append("ADAM_AI_U5_LAB=1")
         self.term.spawn_sync(Vte.PtyFlags.DEFAULT, str(work), [str(binary)], env,
                              GLib.SpawnFlags.DEFAULT, None, None, None)
         self.frames = []

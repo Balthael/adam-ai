@@ -21,6 +21,10 @@ var decisionText = map[string]string{
 
 func (f engagementFlow) content() (header string, body []string, actions string, selected int) {
 	selected = -1
+	if strings.HasPrefix(f.screen, "card-") && f.cards != nil {
+		header, body, actions = f.cardContent()
+		return
+	}
 	switch f.screen {
 	case "list":
 		header = "Saved engagements"
@@ -81,6 +85,9 @@ func (f engagementFlow) content() (header string, body []string, actions string,
 		body = []string{f.record.Name + "  /  " + f.record.Client, "Status: " + f.record.Status + "   Authorization: " + f.record.Authorization, "Objective: " + f.record.Objectives,
 			"Scope: " + targets(f.record.Scope.Include), "Exclude: " + targets(f.record.Scope.Exclude), "Allowed: " + values(f.record.Rules.Allowed), "", "No execution authority. Details show the complete rules."}
 		actions = "E Evaluate   D Details   ↑↓ Scroll   Esc List"
+		if f.cards != nil {
+			actions = "P Permissions   " + actions
+		}
 		if f.screen == "details" {
 			header = "Scope and rules"
 			body = describe(f.record)
@@ -178,6 +185,14 @@ func (f engagementFlow) reviewPage(w, h int, rows []string, room int) reviewPage
 	return reviewPage{strings.Join(rows, "\n"), w, h, first, min(len(rows), first+room), len(rows)}
 }
 
+func (f engagementFlow) reviewPresented(w, h int) bool {
+	if w < 35 || h < 9 {
+		return false
+	}
+	_, rows, room, _, _ := f.layout(w, h)
+	return f.display.allowed(f.reviewPage(w, h, rows, room))
+}
+
 func (f engagementFlow) frame(w, h int) (string, string) {
 	terminalWidth := w
 	w = min(w, 96)
@@ -206,12 +221,20 @@ func (f engagementFlow) frame(w, h int) (string, string) {
 	body := strings.Join(rows[start:min(len(rows), start+room)], "\n")
 	info := "Offline · No execution"
 	windowTitle := ""
-	if f.screen == "review" {
+	if visualReview(f.screen) {
 		p := f.reviewPage(terminalWidth, h, rows, room)
 		var offer bool
 		windowTitle, offer = f.display.propose(p)
 		info = reviewHint
-		if offer {
+		if f.screen == "card-review" {
+			info = "Read all request details before deciding."
+			if offer {
+				info = "A Approve · N Deny"
+				if f.cards.last.State == "valid" {
+					info = "X Revoke"
+				}
+			}
+		} else if offer {
 			info = "A Approve & save · Y Save draft"
 			if f.record.Reference == "" {
 				info = "Y Save draft · Reference needed"

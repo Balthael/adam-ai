@@ -37,6 +37,9 @@ func interactive(in *os.File, output io.Writer, o observation) (bool, error) {
 				return true, err
 			}
 			m.eng = engagementFlow{store: store, now: time.Now}
+			if os.Getenv("ADAM_AI_U5_LAB") == "1" {
+				m.eng.cards = new(cardLab)
+			}
 			m.eng.display = &reviewDisplay{size: func() (int, int, error) { return term.GetSize(out.Fd()) }}
 			output = reviewOutput{out, m.eng.display}
 		}

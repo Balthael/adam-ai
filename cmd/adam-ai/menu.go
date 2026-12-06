@@ -23,8 +23,8 @@ func (menu) Init() tea.Cmd { return nil }
 func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
 	case tea.WindowSizeMsg:
-		if m.eng.screen == "review" && (v.Width != m.width || v.Height != m.height) {
-			m.eng.show("review")
+		if visualReview(m.eng.screen) && (v.Width != m.width || v.Height != m.height) {
+			m.eng.show(m.eng.screen)
 		}
 		m.width, m.height = max(1, v.Width), max(1, v.Height)
 	case tea.PasteMsg:
@@ -67,7 +67,7 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m menu) View() tea.View {
 	var content, title string
-	if m.eng.screen == "review" {
+	if visualReview(m.eng.screen) {
 		content, title = m.eng.frame(m.width, m.height)
 	} else {
 		content = m.view(m.observed, m.width, m.height)
