@@ -15,6 +15,7 @@ type menu struct {
 	width, height        int
 	observed             observation
 	setup                setupFlow
+	eng                  engagementFlow
 }
 
 func (menu) Init() tea.Cmd { return nil }
@@ -22,8 +23,24 @@ func (menu) Init() tea.Cmd { return nil }
 func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
 	case tea.WindowSizeMsg:
+		if m.eng.screen == "review" && (v.Width != m.width || v.Height != m.height) {
+			m.eng.show("review")
+		}
 		m.width, m.height = max(1, v.Width), max(1, v.Height)
+	case tea.PasteMsg:
+		if m.eng.editing() {
+			m.eng.appendText(v.Content)
+		}
 	case tea.KeyPressMsg:
+		if m.eng.screen != "" {
+			if m.eng.key(v, m.width, m.height) {
+				return m, tea.Quit
+			}
+			if m.eng.screen == "" {
+				m.page, m.scroll = 0, 0
+			}
+			return m, nil
+		}
 		action := v.String()
 		switch {
 		case key.Matches(v, keys.quit):
@@ -49,7 +66,14 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m menu) View() tea.View {
-	v := tea.NewView(m.view(m.observed, m.width, m.height))
+	var content, title string
+	if m.eng.screen == "review" {
+		content, title = m.eng.frame(m.width, m.height)
+	} else {
+		content = m.view(m.observed, m.width, m.height)
+	}
+	v := tea.NewView(content)
+	v.WindowTitle = title
 	v.AltScreen = true
 	return v
 }
@@ -101,6 +125,10 @@ func (m *menu) input(key string) (quit bool) {
 			return true
 		}
 		m.page, m.scroll = m.cursor+1, 0
+		if m.names()[m.cursor] == "Engagements" {
+			m.eng.list()
+			return false
+		}
 		if m.setup.review != nil && (m.cursor == 0 || m.cursor == 5) {
 			m.setup.open(m.cursor == 5)
 		}

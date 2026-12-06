@@ -7,10 +7,12 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/term"
+	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/engagementstore"
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/intake"
 )
 
@@ -25,6 +27,19 @@ func interactive(in *os.File, output io.Writer, o observation) (bool, error) {
 	defer stop()
 	m := menu{observed: o} // Size is unknown until Bubble Tea reports the terminal dimensions.
 	if lab := os.Getenv("ADAM_AI_LAB"); lab != "" {
+		if os.Getenv("ADAM_AI_U4_LAB") == "1" {
+			cwd, err := os.Getwd()
+			if err != nil {
+				return true, err
+			}
+			store, err := engagementstore.New(lab, os.Getenv("HOME"), cwd, os.Getenv("XDG_STATE_HOME"))
+			if err != nil {
+				return true, err
+			}
+			m.eng = engagementFlow{store: store, now: time.Now}
+			m.eng.display = &reviewDisplay{size: func() (int, int, error) { return term.GetSize(out.Fd()) }}
+			output = reviewOutput{out, m.eng.display}
+		}
 		m.setup.review = func(remove bool) (setupPlan, error) {
 			cwd, e := os.Getwd()
 			if e != nil {
@@ -53,7 +68,7 @@ func interactive(in *os.File, output io.Writer, o observation) (bool, error) {
 			env = append(env, name+"="+value)
 		}
 	}
-	_, err := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(out), tea.WithEnvironment(env),
+	_, err := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(output), tea.WithEnvironment(env),
 		tea.WithColorProfile(colorprofile.Env(env)), tea.WithContext(ctx), tea.WithoutSignalHandler()).Run()
 	if ctx.Err() != nil && errors.Is(err, tea.ErrProgramKilled) {
 		return true, nil

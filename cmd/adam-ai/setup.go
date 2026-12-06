@@ -209,11 +209,22 @@ func (f *setupFlow) input(key string) {
 }
 func (m menu) names() []string {
 	if m.setup.review != nil {
+		if m.eng.store != nil {
+			return []string{"Start setup", "Environment check", "AI clients", "Security profiles", "About", "Manage installation", "Engagements", "Quit"}
+		}
 		return []string{"Start setup", "Environment check", "AI clients", "Security profiles", "About", "Manage installation", "Quit"}
 	}
 	return options[:]
 }
 func (m menu) contextText() string {
+	if m.eng.store != nil {
+		switch m.names()[m.cursor] {
+		case "Engagements":
+			return "Create a local engagement and check a sample target without running tools."
+		case "Quit":
+			return "Return to your terminal."
+		}
+	}
 	if m.setup.review != nil {
 		switch m.cursor {
 		case 0:

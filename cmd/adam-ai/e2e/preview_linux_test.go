@@ -44,6 +44,7 @@ func TestPassiveExecutable(t *testing.T) {
 		"cmd/adam-ai": true, "internal/model": true, "internal/catalog": true, "internal/system": true, "internal/copilotconfig": true,
 		"internal/tui/layout": true,
 		"cmd/adam-ai/intake":  true, "internal/managedownership": true, "internal/pipeline": true,
+		"cmd/adam-ai/core": true, "cmd/adam-ai/engagementstore": true,
 	}
 	visualDeps, err := os.ReadFile("charm_linux_deps.txt")
 	if err != nil {

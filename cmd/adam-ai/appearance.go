@@ -140,8 +140,16 @@ func (m menu) detailRows(o observation, w, h int) ([]string, int) {
 
 func (m menu) view(o observation, w, h int) string {
 	w, h = max(1, min(w, 96)), max(1, h)
+	// Material recovery notices have a scrollable layout even below the
+	// menu's minimum dimensions. Never replace them with the resize prompt.
+	if m.eng.screen == "save-error" || m.eng.screen == "error" {
+		return m.eng.view(w, h)
+	}
 	if w < 17 || h < 4 {
 		return blocked.MaxWidth(w).MaxHeight(1).Render("Resize or quit")
+	}
+	if m.eng.screen != "" {
+		return m.eng.view(w, h)
 	}
 	if m.page != 0 && m.setup.screen != "" {
 		return m.setupView(w, h)

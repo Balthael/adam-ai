@@ -1,34 +1,4 @@
 #!/bin/sh
-# Run from a terminal. Optional argument: a locally built Adam binary.
+# The U3 entry never enables engagement management.
 set -eu
-umask 0022
-test "$#" -le 1 || { echo "Usage: sh scripts/adam-u3-lab.sh [binary]" >&2; exit 2; }
-test -t 0 && test -t 1 || { echo "A terminal is required." >&2; exit 1; }
-command -v bwrap >/dev/null || { echo "Requires an existing bubblewrap installation." >&2; exit 1; }
-repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
-tmp=${TMPDIR:-/tmp}
-case "$(realpath -- "$tmp")/" in /tmp/*) ;; *) echo "TMPDIR must be under /tmp." >&2; exit 1;; esac
-lab=$(mktemp -d "$tmp/adam-u3.XXXXXXXX")
-mkdir -m 700 "$lab/home" "$lab/workspace"
-echo "Isolated lab on disk: $lab (retained for inspection). No host configuration is mounted."
-if test "$#" = 0; then
-  cache=${ADAM_AI_MODULE_CACHE:-${GOMODCACHE:-${GOPATH:-$HOME/go}/pkg/mod}}
-  test -d "$cache/cache/download" || { echo "No offline module cache. Pass a locally built binary instead." >&2; exit 1; }
-  bwrap --die-with-parent --unshare-all --ro-bind /usr /usr --symlink usr/bin /bin \
-    --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp \
-    --ro-bind "$repo" /src --ro-bind "$cache/cache/download" /proxy --bind "$lab" /lab \
-    --clearenv --setenv HOME /lab/home --setenv PATH /usr/bin:/bin --setenv GOENV off \
-    --setenv GOTOOLCHAIN local --setenv GOWORK off --setenv GOPROXY file:///proxy \
-    --setenv GOSUMDB off --setenv GOAUTH off --setenv GOCACHE /tmp/cache --setenv GOMODCACHE /tmp/modules \
-    -- go -C /src/cmd/adam-ai build -buildvcs=false -mod=readonly -o /lab/adam-ai .
-  bin=$lab/adam-ai
-else
-  bin=$(realpath -- "$1")
-fi
-test -f "$bin" && test -x "$bin" || { echo "Expected an executable file." >&2; exit 1; }
-base=/tmp/adam-u3
-exec bwrap --die-with-parent --unshare-all --ro-bind /usr /usr --symlink usr/bin /bin \
-  --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp \
-  --bind "$lab" "$base" --ro-bind "$bin" /adam --chdir "$base/workspace" --clearenv \
-  --setenv HOME "$base/home" --setenv XDG_STATE_HOME "$base/home/.local/state" \
-  --setenv ADAM_AI_LAB "$base" --setenv PATH /usr/bin:/bin --setenv TERM "${TERM:-xterm-256color}" -- /adam
+exec sh "$(dirname -- "$0")/adam-lab-runtime.sh" u3 "$@"
