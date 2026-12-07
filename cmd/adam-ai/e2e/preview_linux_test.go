@@ -45,6 +45,8 @@ func TestPassiveExecutable(t *testing.T) {
 		"internal/tui/layout": true,
 		"cmd/adam-ai/intake":  true, "internal/managedownership": true, "internal/pipeline": true,
 		"cmd/adam-ai/core": true, "cmd/adam-ai/engagementstore": true,
+		// Linked for U6's explicit interactive lab, never active in passive mode.
+		"cmd/adam-ai/evidencestore": true, "cmd/adam-ai/evidencememory": true,
 	}
 	visualDeps, err := os.ReadFile("charm_linux_deps.txt")
 	if err != nil {
@@ -126,7 +128,8 @@ func TestPassiveExecutable(t *testing.T) {
 		cmd := exec.Command(tracer, append(args, tc.args...)...)
 		cmd.Dir = home
 		cmd.Env = []string{"PATH=" + path, "HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, ".config"),
-			"GENTLE_AI_HOME=" + filepath.Join(home, ".gentle-ai"), "GITHUB_TOKEN=fixture-only", "SSH_AUTH_SOCK=" + filepath.Join(home, "fake.sock")}
+			"GENTLE_AI_HOME=" + filepath.Join(home, ".gentle-ai"), "GITHUB_TOKEN=fixture-only", "SSH_AUTH_SOCK=" + filepath.Join(home, "fake.sock"),
+			"ADAM_AI_U6_LAB=1", "ENGRAM_DATA_DIR=" + filepath.Join(home, ".engram")}
 		var out, errs bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &errs
 		err := cmd.Run()

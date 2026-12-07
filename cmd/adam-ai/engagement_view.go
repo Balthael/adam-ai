@@ -21,6 +21,9 @@ var decisionText = map[string]string{
 
 func (f engagementFlow) content() (header string, body []string, actions string, selected int) {
 	selected = -1
+	if strings.HasPrefix(f.screen, "ev-") && f.evidence != nil {
+		return f.evidenceContent()
+	}
 	if strings.HasPrefix(f.screen, "card-") && f.cards != nil {
 		header, body, actions = f.cardContent()
 		return
@@ -87,6 +90,9 @@ func (f engagementFlow) content() (header string, body []string, actions string,
 		actions = "E Evaluate   D Details   ↑↓ Scroll   Esc List"
 		if f.cards != nil {
 			actions = "P Permissions   " + actions
+		}
+		if f.evidence != nil {
+			actions = "V Evidence   " + actions
 		}
 		if f.screen == "details" {
 			header = "Scope and rules"
@@ -226,7 +232,12 @@ func (f engagementFlow) frame(w, h int) (string, string) {
 		var offer bool
 		windowTitle, offer = f.display.propose(p)
 		info = reviewHint
-		if f.screen == "card-review" {
+		if f.screen == "ev-review" {
+			info = "Read all import details before confirming."
+			if offer {
+				info = "Y Import copy"
+			}
+		} else if f.screen == "card-review" {
 			info = "Read all request details before deciding."
 			if offer {
 				info = "A Approve · N Deny"

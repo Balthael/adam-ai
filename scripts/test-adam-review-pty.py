@@ -23,7 +23,7 @@ def pump(seconds):
 
 
 class ReviewPTY:
-    def __init__(self, binary, lab, *, cards=False, reopen=False):
+    def __init__(self, binary, lab, *, cards=False, evidence=False, reopen=False):
         home, work = lab / "home", lab / "workspace"
         home.mkdir(mode=0o700, exist_ok=reopen)
         work.mkdir(mode=0o700, exist_ok=reopen)
@@ -38,6 +38,8 @@ class ReviewPTY:
                "ADAM_AI_U4_LAB=1", "TERM=xterm-256color", "LANG=C.UTF-8", "PATH=/none"]
         if cards:
             env.append("ADAM_AI_U5_LAB=1")
+        if evidence:
+            env.extend(["ADAM_AI_U6_LAB=1", f"XDG_DATA_HOME={home}/.local/share"])
         self.term.spawn_sync(Vte.PtyFlags.DEFAULT, str(work), [str(binary)], env,
                              GLib.SpawnFlags.DEFAULT, None, None, None)
         self.frames = []

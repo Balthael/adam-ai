@@ -21,6 +21,7 @@ type engagementFlow struct {
 	store                             records
 	display                           *reviewDisplay
 	cards                             *cardLab
+	evidence                          *evidenceLab
 	now                               func() time.Time
 	screen, notice, input, target     string
 	index, scroll                     int
@@ -32,7 +33,9 @@ type engagementFlow struct {
 	saveTitle, saveAction, saveDetail string
 }
 
-func visualReview(screen string) bool { return screen == "review" || screen == "card-review" }
+func visualReview(screen string) bool {
+	return screen == "review" || screen == "card-review" || screen == "ev-review"
+}
 
 func (f *engagementFlow) show(screen string) {
 	if visualReview(f.screen) || visualReview(screen) {
@@ -68,7 +71,7 @@ func (f *engagementFlow) load(id string) bool {
 	return true
 }
 func (f engagementFlow) editing() bool {
-	return f.screen == "edit" || f.screen == "target" || f.screen == "method"
+	return f.screen == "edit" || f.screen == "target" || f.screen == "method" || f.screen == "ev-input"
 }
 
 func (f *engagementFlow) appendText(s string) {
@@ -86,7 +89,9 @@ func (f *engagementFlow) appendText(s string) {
 func (f *engagementFlow) editKey(v tea.KeyPressMsg) {
 	switch v.String() {
 	case "esc":
-		if f.screen == "edit" {
+		if f.screen == "ev-input" {
+			f.show("ev-form")
+		} else if f.screen == "edit" {
 			f.show("form")
 		} else {
 			f.show("record")
@@ -98,6 +103,9 @@ func (f *engagementFlow) editKey(v tea.KeyPressMsg) {
 		f.input = f.input[:len(f.input)-n]
 	case "enter":
 		switch f.screen {
+		case "ev-input":
+			f.evidence.form[f.evidence.field] = f.input
+			f.show("ev-form")
 		case "edit":
 			f.form.fields[f.index] = f.input
 			f.show("form")
@@ -126,6 +134,9 @@ func (f *engagementFlow) key(v tea.KeyPressMsg, w, h int) bool {
 	}
 	if k == "q" {
 		return true
+	}
+	if f.evidence != nil && f.evidenceKey(k, w, h) {
+		return false
 	}
 	if f.cards != nil && f.cardKey(k, w, h) {
 		return false

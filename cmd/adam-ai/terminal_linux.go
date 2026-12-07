@@ -40,6 +40,12 @@ func interactive(in *os.File, output io.Writer, o observation) (bool, error) {
 			if os.Getenv("ADAM_AI_U5_LAB") == "1" {
 				m.eng.cards = new(cardLab)
 			}
+			if os.Getenv("ADAM_AI_U6_LAB") == "1" {
+				m.eng.evidence, err = openEvidenceLab(lab, os.Getenv("HOME"), cwd, os.Getenv("XDG_DATA_HOME"))
+				if err != nil {
+					return true, err
+				}
+			}
 			m.eng.display = &reviewDisplay{size: func() (int, int, error) { return term.GetSize(out.Fd()) }}
 			output = reviewOutput{out, m.eng.display}
 		}

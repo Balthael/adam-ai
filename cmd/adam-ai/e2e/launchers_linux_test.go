@@ -12,7 +12,7 @@ import (
 // Inspect the exact bwrap boundary even on CI hosts without nested namespaces.
 // The caller supplies a binary so only the final runtime invocation is captured.
 func TestLaunchersChooseProfileDespiteEnvironment(t *testing.T) {
-	for _, tc := range []struct{ script, inherited, want string }{{"adam-u3-lab.sh", "1", "0"}, {"adam-u4-lab.sh", "0", "1"}, {"adam-u5-lab.sh", "0", "1"}} {
+	for _, tc := range []struct{ script, inherited, want string }{{"adam-u3-lab.sh", "1", "0"}, {"adam-u4-lab.sh", "0", "1"}, {"adam-u5-lab.sh", "0", "1"}, {"adam-u6-lab.sh", "0", "1"}} {
 		t.Run(tc.script, func(t *testing.T) {
 			d := t.TempDir()
 			trace := filepath.Join(d, "args")
@@ -45,8 +45,12 @@ func TestLaunchersChooseProfileDespiteEnvironment(t *testing.T) {
 				env[args[j+1]] = args[j+2]
 			}
 			root := env["ADAM_AI_LAB"]
-			if (env["ADAM_AI_U5_LAB"] == "1") != (tc.script == "adam-u5-lab.sh") {
+			u6 := tc.script == "adam-u6-lab.sh"
+			if (env["ADAM_AI_U5_LAB"] == "1") != (tc.script == "adam-u5-lab.sh" || u6) {
 				t.Fatalf("wrong permissions profile: %v", env)
+			}
+			if (env["ADAM_AI_U6_LAB"] == "1") != u6 || (u6 && env["XDG_DATA_HOME"] != root+"/home/.local/share") {
+				t.Fatalf("wrong evidence profile: %v", env)
 			}
 			if env["ADAM_AI_U4_LAB"] != tc.want || !strings.HasPrefix(root, "/tmp/adam-") || env["HOME"] != root+"/home" || env["XDG_STATE_HOME"] != root+"/home/.local/state" || strings.Contains(string(b), "/foreign") {
 				t.Fatalf("unsafe launcher boundary: %v", env)
