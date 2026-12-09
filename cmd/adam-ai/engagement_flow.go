@@ -34,7 +34,7 @@ type engagementFlow struct {
 }
 
 func visualReview(screen string) bool {
-	return screen == "review" || screen == "card-review" || screen == "ev-review"
+	return screen == "review" || screen == "card-review" || screen == "ev-review" || screen == "ev-role-review"
 }
 
 func (f *engagementFlow) show(screen string) {

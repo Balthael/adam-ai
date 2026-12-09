@@ -47,6 +47,10 @@ func TestPassiveExecutable(t *testing.T) {
 		"cmd/adam-ai/core": true, "cmd/adam-ai/engagementstore": true,
 		// Linked for U6's explicit interactive lab, never active in passive mode.
 		"cmd/adam-ai/evidencestore": true, "cmd/adam-ai/evidencememory": true,
+		"cmd/adam-ai/agentcontext": true, // U7 opt-in only; not an agent runtime.
+		// Core's portable preferences and dependency graph; passive preview
+		// must still pass the runtime no-I/O checks below.
+		"cmd/adam-ai/routing": true, "internal/planner": true,
 	}
 	visualDeps, err := os.ReadFile("charm_linux_deps.txt")
 	if err != nil {

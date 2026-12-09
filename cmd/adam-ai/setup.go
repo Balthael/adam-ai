@@ -5,7 +5,9 @@ import "strings"
 // The view never receives a general filesystem writer. Only a reviewed
 // plan can produce a single-use confirmation action for this screen.
 type setupPlan struct {
+	kind                       string
 	lines, inspection          []string
+	migrations                 []string
 	workspace, conflict        string
 	present, managed, verified bool
 	apply                      func() error
@@ -14,6 +16,7 @@ type setupPlan struct {
 func (p setupPlan) actionable() bool { return p.apply != nil && p.conflict == "" }
 
 type setupFlow struct {
+	agents   *agentSetup
 	review   func(remove bool) (setupPlan, error)
 	screen   string
 	lines    []string
@@ -39,7 +42,7 @@ func (p setupPlan) state() string {
 	case p.verified:
 		return "File verified"
 	case p.managed && !p.present:
-		return "Attention: the managed skill file is missing."
+		return "Attention: the managed " + p.noun() + " file is missing."
 	case p.managed:
 		return "Attention: the installed file no longer matches. It will be preserved."
 	case p.present:
@@ -49,14 +52,21 @@ func (p setupPlan) state() string {
 	}
 }
 
+func (p setupPlan) noun() string {
+	if p.kind == "agent" {
+		return "agent"
+	}
+	return "skill"
+}
+
 func (p setupPlan) notice() string {
 	switch p.conflict {
 	case "existing file; never adopted":
-		return "Conflict: a file already exists for this skill. Adam will leave it unchanged."
+		return "Conflict: a file already exists for this " + p.noun() + ". Adam will leave it unchanged."
 	case "file changed or replaced; preserved":
-		return "Conflict: the skill file was edited or replaced. Adam will preserve it."
+		return "Conflict: the " + p.noun() + " file was edited or replaced. Adam will preserve it."
 	case "review removal of stale ownership first":
-		return "Conflict: the managed skill file is missing. Review its removal in Manage installation."
+		return "Conflict: the managed " + p.noun() + " file is missing. Review its removal in Manage installation."
 	}
 	if strings.HasPrefix(p.conflict, "preserved withdrawal resource:") {
 		return "Conflict: an earlier removal is incomplete. Nothing will be overwritten."
@@ -72,18 +82,22 @@ func (p setupPlan) change(remove bool) string {
 	case p.conflict != "":
 		return "No changes allowed."
 	case remove && p.managed && !p.present:
-		return "Clean up this installation entry; the skill file is already missing."
+		return "Clean up this installation entry; the " + p.noun() + " file is already missing."
 	case remove && p.managed:
-		return "Remove this skill and its installation entry. Other project files stay."
+		return "Remove this " + p.noun() + " and its installation entry. Other project files stay."
 	case remove:
 		return "Nothing managed here to remove."
 	case p.managed:
 		return "Already installed. No changes needed."
 	default:
-		return "Add one project skill and create its local installation record."
+		return "Add one project " + p.noun() + " and create its local installation record."
 	}
 }
 func (f *setupFlow) open(manage bool) {
+	if f.agents != nil {
+		f.openCore(manage)
+		return
+	}
 	if manage {
 		f.inspect(true)
 		return
@@ -102,7 +116,7 @@ func (f *setupFlow) inspect(manage bool) {
 	}
 	label := component
 	if p.managed {
-		label = "Managed: " + component
+		label = "Managed: " + label
 	}
 	f.show(screen, title, "OpenCode  /  Project installation", "Workspace: "+p.workspace, "", label, p.state(), "OpenCode loading: not verified.")
 	if p.conflict != "" {
@@ -154,6 +168,8 @@ func (f *setupFlow) planView(p setupPlan, remove, confirm bool) {
 		if !remove {
 			f.lines = append(f.lines, "OpenCode loading: not verified.")
 		}
+	}
+	if confirm {
 		f.lines = append(f.lines, "Press Y to approve only the changes shown.")
 	}
 	f.plan = p
@@ -163,6 +179,9 @@ func (f *setupFlow) planView(p setupPlan, remove, confirm bool) {
 func (f *setupFlow) input(key string) {
 	key = strings.ToLower(key)
 	if f.expanded {
+		return
+	}
+	if f.coreKey(key) {
 		return
 	}
 	if key == "d" && len(f.advanced) > 0 {
@@ -185,9 +204,10 @@ func (f *setupFlow) input(key string) {
 		apply := p.apply
 		f.plan = setupPlan{}
 		if err := apply(); err != nil {
-			f.show("result", "Not completed", "Failed: Engagement Intake", "Completion not verified. Check the current state before retrying.", "Any partial changes require a fresh plan.")
+			failed := "Failed: " + strings.Split(component, "  /  ")[0]
+			f.show("result", "Not completed", failed, "Completion not verified. Check the current state before retrying.", "Any partial changes require a fresh plan.")
 			if err.Error() == "plan changed; approval expired. Review a new plan" {
-				f.lines = []string{"Not completed", "Failed: Engagement Intake", "The plan changed. Nothing was applied.", "Review a new plan before trying again."}
+				f.lines = []string{"Not completed", failed, "The plan changed. Nothing was applied.", "Review a new plan before trying again."}
 			}
 			f.advanced = append([]string{err.Error(), "", "Plan before applying:"}, p.lines...)
 			return
@@ -195,7 +215,7 @@ func (f *setupFlow) input(key string) {
 		if f.remove {
 			outcome := "Removed from this project."
 			if !p.present {
-				outcome = "The skill was already missing. Its installation entry was removed."
+				outcome = "The " + p.noun() + " was already missing. Its installation entry was removed."
 			}
 			f.show("result", "Removal complete", component, outcome, "Other project files and settings were preserved.")
 		} else {
@@ -228,6 +248,9 @@ func (m menu) contextText() string {
 	if m.setup.review != nil {
 		switch m.cursor {
 		case 0:
+			if m.setup.agents != nil {
+				return "Set a common model, optionally customize phases, and review Adam-AI Core for this project."
+			}
 			return "Review one project skill and approve a reversible installation."
 		case 5:
 			return "Inspect ownership, verify the file or review a removal."

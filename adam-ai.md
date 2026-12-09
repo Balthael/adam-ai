@@ -705,22 +705,20 @@ Un Agent define:
 
 Un modelo no define permisos.
 
-Cambiar de modelo nunca concede nuevas capacidades.
+Cambiar de modelo nunca concede nuevas capacidades. La fase elige una preferencia de modelo, no un rol ni un permiso.
 
 ---
 
 # 20. AGENTS
 
-Agentes iniciales:
+Adam-Orchestrator es el único agente principal propio de Adam-AI. No sustituye el predeterminado del Host ni modifica agentes ajenos.
 
-- Analyst;
-- Reviewer.
+Roles internos iniciales: Analyst y Reviewer. Core conserva sus definiciones fuera del proyecto compartido; no aparecen en su catálogo de agentes ni como destinos de delegación. Solo durante una entrega aprobada se carga el destinatario como subagente nativo en un entorno privado desechable. No requieren configuración individual. Ocultarlos en un selector no sustituye esta separación.
 
 No crear demasiados agentes prematuramente.
 
-Futuros candidatos:
+Futuros candidatos internos:
 
-- Orchestrator;
 - Recon;
 - Web;
 - API;
@@ -737,7 +735,7 @@ Aplicar mínimo privilegio.
 
 # 21. TASK MODEL
 
-Toda ejecución significativa debe representarse como una Task.
+Toda ejecución significativa debe representarse como una Task. Una delegación conserva engagement, Scope, permisos, aprobaciones aplicables y referencias de Evidence; no hereda autoridad adicional. Si no se puede verificar este vínculo, no se despacha.
 
 Puede incluir:
 
@@ -769,7 +767,12 @@ Adam-AI debe aprovechar capacidades de configuración/asignación de modelos de 
 
 No asumir que todos los Hosts soportan el mismo routing.
 
-El mismo Agent puede utilizar diferentes modelos según Task o fase.
+La configuración normal define un modelo común de Adam (o la herencia explícita del Host) y excepciones opcionales por fase, independientes del dominio y del Agent.
+La precedencia es: excepción de fase → modelo común de Adam → predeterminado del Host si se eligió heredar. No hay fallback silencioso cuando una referencia explícita ya no está disponible.
+
+Preferencias iniciales: Orchestration, Reconnaissance, Enumeration, Vulnerability Analysis, Exploitation, Post-Exploitation, Validation & Review y Reporting. Reconnaissance y Enumeration son independientes y ambas pueden heredar el modelo común. No son ocho agentes ni ocho workflows.
+
+El mismo Agent puede utilizar diferentes modelos según la fase de la Task. Las opciones y sus variantes o esfuerzos se descubren en el Host; solo se ofrecen cuando se pueden verificar. Si no puede demostrarse la ruta efectiva, se conserva como preferencia no operativa y se bloquea el despacho incompatible. Exploitation y Post-Exploitation quedan reservadas, sin ejecución operativa.
 
 Ejemplo conceptual:
 
@@ -860,7 +863,7 @@ Skills serán uno de los principales activos de Adam-AI.
 
 Skill = procedimiento/conocimiento reutilizable.
 
-No confundir Skill con Agent.
+No confundir Skill con Agent. Core resuelve sus Skills como dependencias; descubrirlas no autoriza cargarlas ni usarlas.
 
 Core Skills iniciales:
 
@@ -922,6 +925,8 @@ Workflow = coordinación de:
 - models;
 - Evidence;
 - Review.
+
+El dominio orienta la metodología y las Skills; el Workflow ordena Tasks y fases. Una fase puede ser solo una preferencia de routing, sin Capability ejecutable.
 
 Primeros workflows:
 
@@ -1082,7 +1087,7 @@ Preferir fresh-context review cuando corresponda.
 
 # 31. COMPONENT CATALOG
 
-Los componentes deben gestionarse mediante catálogo central.
+Los componentes deben gestionarse mediante catálogo central. Core resuelve automáticamente las dependencias implementadas y verificadas. El Installation Plan declara impactos, permisos, datos, conexiones y costes antes de Human Approval. Instalar Core no autoriza ejecutar herramientas, llamar a proveedores ni transferir Evidence.
 
 Cada componente debería poder definir:
 
@@ -1118,13 +1123,13 @@ Inicialmente:
 
 ## Core
 
-Puede incluir:
+Es la instalación normal, no una lista de piezas que deba elegir el operador. Si falta una dependencia obligatoria, Core no está completo. Según el soporte verificado puede incluir:
 
+- Adam-Orchestrator;
 - Engram;
 - Engagement Intake;
 - Scope;
-- Analyst;
-- Reviewer;
+- Analyst y Reviewer internos;
 - Evidence;
 - Permissions baseline;
 - Core Skills;
@@ -1132,7 +1137,7 @@ Puede incluir:
 
 ## Custom
 
-Permite seleccionar componentes manualmente.
+Permite ajustes técnicos en Advanced; no es requisito para instalar Core.
 
 Diseñar para futuros perfiles:
 
@@ -1174,19 +1179,15 @@ Flujo:
 ```text
 Welcome
 → Environment Check
-→ Select AI Clients
-→ Security Profile
-→ Components
-→ Memory
-→ Agents
-→ Models
-→ Skills / Workflows
-→ MCP / Tools
-→ Installation Plan
+→ Host y proyecto
+→ Core y perfil de seguridad
+→ Modelo común [personalizar por fase y variante verificada]
+→ Installation Plan e impactos
+→ Human Approval
 → Backup
 → Install
 → Verify
-→ Complete
+→ Complete: seleccionar Adam-Orchestrator en el Host
 ```
 
 No exponer normalmente:
@@ -1452,10 +1453,10 @@ Prioridad inmediata:
 12. Scope;
 13. Permissions;
 14. Approval Gates;
-15. Analyst;
-16. Reviewer;
+15. Adam-Orchestrator como entrada principal;
+16. Analyst y Reviewer como roles internos;
 17. Core Skills;
-18. model configuration/routing;
+18. modelo común y excepciones por fase, según soporte verificado del Host;
 19. MCP configuration;
 20. native tool capability discovery;
 21. Evidence Review;

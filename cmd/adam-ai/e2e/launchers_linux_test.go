@@ -12,7 +12,7 @@ import (
 // Inspect the exact bwrap boundary even on CI hosts without nested namespaces.
 // The caller supplies a binary so only the final runtime invocation is captured.
 func TestLaunchersChooseProfileDespiteEnvironment(t *testing.T) {
-	for _, tc := range []struct{ script, inherited, want string }{{"adam-u3-lab.sh", "1", "0"}, {"adam-u4-lab.sh", "0", "1"}, {"adam-u5-lab.sh", "0", "1"}, {"adam-u6-lab.sh", "0", "1"}} {
+	for _, tc := range []struct{ script, inherited, want string }{{"adam-u3-lab.sh", "1", "0"}, {"adam-u4-lab.sh", "0", "1"}, {"adam-u5-lab.sh", "0", "1"}, {"adam-u6-lab.sh", "0", "1"}, {"adam-u7-lab.sh", "0", "1"}} {
 		t.Run(tc.script, func(t *testing.T) {
 			d := t.TempDir()
 			trace := filepath.Join(d, "args")
@@ -25,7 +25,7 @@ func TestLaunchersChooseProfileDespiteEnvironment(t *testing.T) {
 			}
 			_, tty := openPTY(t)
 			cmd := exec.Command("/bin/sh", script, "/bin/true")
-			cmd.Env = []string{"PATH=" + d + ":/usr/bin:/bin", "HOME=" + d, "TMPDIR=" + d, "TRACE=" + trace, "TERM=xterm", "ADAM_AI_U4_LAB=" + tc.inherited, "ADAM_AI_U5_LAB=1", "ADAM_AI_LAB=/foreign", "XDG_STATE_HOME=/foreign", "XDG_CONFIG_HOME=/foreign", "OPENCODE_CONFIG_DIR=/foreign"}
+			cmd.Env = []string{"PATH=" + d + ":/usr/bin:/bin", "HOME=" + d, "TMPDIR=" + d, "TRACE=" + trace, "TERM=xterm", "ADAM_AI_U4_LAB=" + tc.inherited, "ADAM_AI_U5_LAB=1", "ADAM_AI_U7_LAB=1", "ADAM_AI_LAB=/foreign", "XDG_STATE_HOME=/foreign", "XDG_CONFIG_HOME=/foreign", "OPENCODE_CONFIG_DIR=/foreign"}
 			cmd.Stdin = tty
 			cmd.Stdout = tty
 			if err := cmd.Run(); err != nil {
@@ -45,7 +45,11 @@ func TestLaunchersChooseProfileDespiteEnvironment(t *testing.T) {
 				env[args[j+1]] = args[j+2]
 			}
 			root := env["ADAM_AI_LAB"]
-			u6 := tc.script == "adam-u6-lab.sh"
+			u7 := tc.script == "adam-u7-lab.sh"
+			if (env["ADAM_AI_U7_LAB"] == "1") != u7 {
+				t.Fatalf("wrong agent profile: %v", env)
+			}
+			u6 := tc.script == "adam-u6-lab.sh" || u7
 			if (env["ADAM_AI_U5_LAB"] == "1") != (tc.script == "adam-u5-lab.sh" || u6) {
 				t.Fatalf("wrong permissions profile: %v", env)
 			}

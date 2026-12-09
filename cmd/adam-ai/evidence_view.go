@@ -71,6 +71,9 @@ func (f engagementFlow) evidenceContent() (header string, rows []string, actions
 			rows = append(rows, "Name: "+a.row.Name, "Type: "+a.row.Declared.Kind, "Declared origin: "+a.row.Declared.Provenance)
 		}
 		rows = append(rows, "Integrity is not proof of origin. No tool execution or approval.")
+		if f.screen == "ev-status" && a.roles != nil {
+			rows = append(rows, "A Adam Analyst   R Adam Reviewer · select one for offline delivery")
+		}
 		if f.screen == "ev-details" {
 			header, actions = "Evidence details", "↑↓ Read   Esc Back"
 			rows = append(rows, "Evidence ID: "+a.id, "Engagement ID: "+f.record.ID)
@@ -81,6 +84,18 @@ func (f engagementFlow) evidenceContent() (header string, rows []string, actions
 					"Declared provider: "+declaredValue(a.row.Declared.Provider))
 			}
 		}
+	case "ev-role-review":
+		header, actions = "Review agent input", "↑↓ Read   Esc Cancel"
+		r := a.roles.plan.Review()
+		rows = []string{"Role: " + string(r.Selection.Role), "Engagement: " + r.Selection.EngagementID,
+			"Phase: " + a.roles.reviewed.phase + "  /  Model preference: " + label(a.roles.reviewed.ref, "Host default"),
+			"Evidence: " + r.Selection.EvidenceID, "SHA-256: " + r.Selection.SHA256,
+			"Scope " + r.Policy.ScopeVersion + ": " + r.Policy.Target + " / " + r.Policy.Method,
+			"Only the selected synthetic bytes enter a temporary native inbox. No access to stores.",
+			"The host is destroyed after readback. No model, tool execution or finding validation."}
+	case "ev-role-result":
+		header, actions = "Agent input status", "Esc Evidence"
+		rows = []string{a.message}
 	case "ev-memory":
 		header, actions = "Memory status", "R Retrieve reference   Esc Back"
 		rows = []string{a.message, "Only a synthetic description, engagement ID, evidence ID and digest are eligible.",

@@ -23,7 +23,7 @@ def pump(seconds):
 
 
 class ReviewPTY:
-    def __init__(self, binary, lab, *, cards=False, evidence=False, reopen=False):
+    def __init__(self, binary, lab, *, cards=False, evidence=False, reopen=False, launcher=None):
         home, work = lab / "home", lab / "workspace"
         home.mkdir(mode=0o700, exist_ok=reopen)
         work.mkdir(mode=0o700, exist_ok=reopen)
@@ -40,7 +40,10 @@ class ReviewPTY:
             env.append("ADAM_AI_U5_LAB=1")
         if evidence:
             env.extend(["ADAM_AI_U6_LAB=1", f"XDG_DATA_HOME={home}/.local/share"])
-        self.term.spawn_sync(Vte.PtyFlags.DEFAULT, str(work), [str(binary)], env,
+        argv = [str(binary)]
+        if launcher:
+            argv, env = launcher
+        self.term.spawn_sync(Vte.PtyFlags.DEFAULT, str(work), argv, env,
                              GLib.SpawnFlags.DEFAULT, None, None, None)
         self.frames = []
         self.term.connect("contents-changed", lambda *_: self.capture())
@@ -57,8 +60,8 @@ class ReviewPTY:
         if not self.frames or self.frames[-1] != frame:
             self.frames.append(frame)
 
-    def wait(self, text):
-        end = time.monotonic() + 5
+    def wait(self, text, timeout=5):
+        end = time.monotonic() + timeout
         while text not in self.screen() and time.monotonic() < end:
             pump(0.03)
         assert text in self.screen(), (text, self.screen())

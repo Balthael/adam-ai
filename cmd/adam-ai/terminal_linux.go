@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"os/signal"
 	"syscall"
@@ -12,8 +13,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/term"
+	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/agentcontext"
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/engagementstore"
+	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/evidencestore"
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/intake"
+	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/routing"
 )
 
 // Only the no-argument branch may run a Tea program. Never reopen /dev/tty
@@ -49,7 +53,7 @@ func interactive(in *os.File, output io.Writer, o observation) (bool, error) {
 			m.eng.display = &reviewDisplay{size: func() (int, int, error) { return term.GetSize(out.Fd()) }}
 			output = reviewOutput{out, m.eng.display}
 		}
-		m.setup.review = func(remove bool) (setupPlan, error) {
+		planFor := func(id, model string, remove bool) (setupPlan, error) {
 			cwd, e := os.Getwd()
 			if e != nil {
 				return setupPlan{}, e
@@ -57,6 +61,12 @@ func interactive(in *os.File, output io.Writer, o observation) (bool, error) {
 			s, e := intake.NewSite(lab, os.Getenv("HOME"), cwd, os.Getenv("XDG_STATE_HOME"))
 			if e != nil {
 				return setupPlan{}, e
+			}
+			if id != "" {
+				s, e = s.ForResource(id, model)
+				if e != nil {
+					return setupPlan{}, e
+				}
 			}
 			p, e := s.Preview(remove)
 			if e != nil {
@@ -69,6 +79,28 @@ func interactive(in *os.File, output io.Writer, o observation) (bool, error) {
 				view.apply = func() error { return s.Apply(p, true) }
 			}
 			return view, nil
+		}
+		m.setup.review = func(remove bool) (setupPlan, error) { return planFor("", "", remove) }
+		if m.eng.evidence != nil && os.Getenv("ADAM_AI_U7_LAB") == "1" {
+			cwd, err := os.Getwd()
+			if err != nil {
+				return true, err
+			}
+			s, err := intake.NewSite(lab, os.Getenv("HOME"), cwd, os.Getenv("XDG_STATE_HOME"))
+			if err != nil {
+				return true, err
+			}
+			a := m.eng.evidence
+			st, ok := a.store.(*evidencestore.Store)
+			if !ok {
+				return true, errors.New("unexpected evidence store in U7 laboratory")
+			}
+			r := &roleLab{service: agentcontext.New(m.eng.store, st, a.memory)}
+			r.quote = func(role agentcontext.Role) (routeQuote, error) { return inboxRoute(s, role) }
+			probe, catalog := offlineRoutedHost(s, r.resolve)
+			r.probe = probe
+			a.roles = r
+			m.setup.agents = coreSetup(s, cwd, probe, catalog)
 		}
 	}
 	env := []string{} // Non-nil even if no color hints are set: do not inherit the full environment.
@@ -83,4 +115,84 @@ func interactive(in *os.File, output io.Writer, o observation) (bool, error) {
 		return true, nil
 	}
 	return true, err
+}
+
+// This is an offline inbox check, not a general phase dispatcher.
+func inboxRoute(s intake.Site, role agentcontext.Role) (routeQuote, error) {
+	var phase string
+	switch role {
+	case agentcontext.Analyst:
+		phase = "Vulnerability Analysis"
+	case agentcontext.Reviewer:
+		phase = "Validation & Review"
+	default:
+		return routeQuote{}, errors.New("unsupported inbox role")
+	}
+	cfg, err := s.ReadCoreConfig()
+	if err != nil {
+		return routeQuote{}, err
+	}
+	p, err := s.PreviewCore(cfg, false)
+	if err != nil || p.Conflict != "" || !p.Verified {
+		return routeQuote{}, errors.New("Core ownership or dependency check failed")
+	}
+	ref := (routing.Preferences{Common: cfg.Common, Overrides: cfg.Overrides}).Preferred(phase)
+	return routeQuote{role: role, phase: phase, ref: ref}, nil
+}
+
+func coreSetup(site intake.Site, cwd string, probe hostCheck, catalog func() ([]string, error)) *agentSetup {
+	memory := "isolated Engram unavailable"
+	memoryReady := func() bool {
+		st, err := os.Lstat("/engram")
+		return err == nil && st.Mode().IsRegular() && st.Mode().Perm()&0111 != 0
+	}
+	if memoryReady() {
+		memory = "existing isolated Engram; references only"
+	}
+	a := &agentSetup{workspace: cwd, memory: memory, probe: probe, catalog: catalog}
+	a.read = func() (routing.Preferences, error) {
+		cfg, err := site.ReadCoreConfig()
+		return routing.Preferences{Common: cfg.Common, Overrides: cfg.Overrides}, err
+	}
+	ready := func(cfg routing.Preferences) error {
+		if !memoryReady() {
+			return errors.New("required lab dependency unavailable: isolated Engram executable")
+		}
+		if catalog == nil || probe == nil {
+			return errors.New("required lab dependency unavailable: verified OpenCode host")
+		}
+		live, err := catalog()
+		if err != nil {
+			return err
+		}
+		if len(live) == 0 {
+			return errors.New("no enabled models in the verified host catalog; installation was not approved")
+		}
+		return cfg.Validate(live)
+	}
+	a.review = func(cfg routing.Preferences, remove bool) (setupPlan, error) {
+		cfg.Overrides = maps.Clone(cfg.Overrides)
+		if !remove {
+			if err := ready(cfg); err != nil {
+				return setupPlan{}, err
+			}
+		}
+		p, err := site.PreviewCore(intake.CoreConfig{Common: cfg.Common, Overrides: cfg.Overrides}, remove)
+		if err != nil {
+			return setupPlan{}, err
+		}
+		v := setupPlan{kind: "core", lines: p.Lines, migrations: p.Migrations, workspace: p.Workspace, conflict: p.Conflict, present: p.Present, managed: p.Managed, verified: p.Verified}
+		if p.Changes() {
+			v.apply = func() error {
+				if !remove {
+					if err := ready(cfg); err != nil {
+						return err
+					}
+				}
+				return site.ApplyCore(p, true)
+			}
+		}
+		return v, nil
+	}
+	return a
 }

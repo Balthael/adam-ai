@@ -1,0 +1,203 @@
+package intake
+
+import (
+	_ "embed"
+	"errors"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/core"
+)
+
+//go:embed agents/adam-analyst.md
+var analystBody string
+
+//go:embed agents/adam-reviewer.md
+var reviewerBody string
+
+//go:embed agents/adam-orchestrator.md
+var orchestratorBody string
+
+//go:embed skills/adam-evidence-handling/SKILL.md
+var evidenceHandling string
+
+//go:embed skills/adam-hypothesis-handling/SKILL.md
+var hypothesisHandling string
+
+//go:embed skills/adam-finding-review/SKILL.md
+var findingReview string
+
+type resource struct {
+	legacyPrimary                     bool // read-only comparison with the preceding U7 format
+	id, path, name, description, body string
+	agent                             core.AgentSpec
+	localConfig, privateRole          bool
+}
+
+func publicAgentPath(id string) string { return ".opencode/agents/" + id + ".md" }
+
+func agentResources() []resource {
+	var resources []resource
+	for _, agent := range core.AgentSpecs() {
+		r := resource{id: agent.ID, name: agent.Role, agent: agent}
+		switch agent.ID {
+		case core.AnalystID:
+			r.description, r.body = "Analyze selected synthetic evidence and propose hypotheses.", analystBody
+		case core.ReviewerID:
+			r.description, r.body = "Independently review claims against selected synthetic evidence.", reviewerBody
+		case core.OrchestratorID:
+			r.description, r.body = "Guide engagement intake and evidence review without executing or delegating work.", orchestratorBody
+		default:
+			continue
+		}
+		if agent.ID == core.OrchestratorID {
+			r.path = publicAgentPath(agent.ID)
+		} else {
+			r.path, r.privateRole = agent.ID+".md", true
+		}
+		resources = append(resources, r)
+	}
+	for _, skill := range []resource{
+		{id: core.EvidenceHandlingID, name: "Evidence Handling", description: "Cite selected evidence and distinguish observed facts from gaps.", body: evidenceHandling},
+		{id: core.HypothesisID, name: "Hypothesis Handling", description: "State an explanation, its support, and what would disprove it.", body: hypothesisHandling},
+		{id: core.FindingReviewID, name: "Finding Review", description: "Review the evidence for a claim without promoting it to a finding.", body: findingReview},
+	} {
+		skill.path = ".opencode/skills/" + skill.id + "/SKILL.md"
+		resources = append(resources, skill)
+	}
+	return resources
+}
+
+// publicRole reconstructs the retired storage layout for the two internal roles.
+// Use it only for checked withdrawal of an already-owned public definition.
+func (s Site) publicRole() Site {
+	s.resource.path, s.resource.privateRole = publicAgentPath(s.resource.id), false
+	return s
+}
+
+// AgentResourceIDs lists the individually inspectable agents and associated skills.
+// Engagement Intake retains its existing default NewSite entry point.
+func AgentResourceIDs() []string {
+	var ids []string
+	for _, r := range agentResources() {
+		ids = append(ids, r.id)
+	}
+	return ids
+}
+
+// ForResource selects exactly one catalog entry without inspecting or writing disk.
+// An empty model leaves model selection to the host; only agents accept a model.
+func (s Site) ForResource(id, model string) (Site, error) {
+	for _, r := range agentResources() {
+		if r.id != id {
+			continue
+		}
+		if r.agent.ID != "" && r.agent.Permissions != core.DenyAllAgentTools {
+			return Site{}, errors.New("unsupported agent permissions")
+		}
+		if !r.validModel(model) {
+			if r.agent.ID == "" {
+				return Site{}, errors.New("model selection applies only to agents")
+			}
+			return Site{}, errors.New("expected model in provider/model[#variant] form (up to 128 characters)")
+		}
+		s.resource, s.model = r, model
+		return s, nil
+	}
+	return Site{}, errors.New("unknown Adam agent resource")
+}
+
+const modelPart = `[A-Za-z0-9][A-Za-z0-9._-]*`
+
+const nativeModelPart = `[A-Za-z0-9][A-Za-z0-9._:-]*`
+
+var modelPattern = regexp.MustCompile(`^` + modelPart + `/` + nativeModelPart + `(/` + nativeModelPart + `)*(#` + modelPart + `)?$`)
+
+func validNativeModel(model string) bool {
+	return model == "" || len(model) <= 128 && modelPattern.MatchString(model)
+}
+
+func (r resource) validModel(model string) bool {
+	return model == "" || r.agent.ID != "" && validNativeModel(model)
+}
+
+func (r resource) kind() string {
+	if r.agent.ID != "" {
+		return "Agent"
+	}
+	if r.localConfig {
+		return "Preferences"
+	}
+	return "Skill"
+}
+
+func (r resource) nativeMode() string {
+	if r.agent.Primary || r.legacyPrimary {
+		return "primary"
+	}
+	return "subagent"
+}
+
+func (r resource) content(model string) string {
+	if r.agent.ID == "" {
+		return r.body
+	}
+	// Only the catalog's no-tool roles can render a native definition.
+	// Neither the optional model nor a body can add a runtime permission.
+	frontmatter := "---\ndescription: " + strconv.Quote(r.description) + "\nmode: " + r.nativeMode() + "\n" +
+		"permissions: [{\"action\":\"*\",\"resource\":\"*\",\"effect\":\"deny\"}]\n"
+	if model != "" {
+		frontmatter += "model: " + strconv.Quote(model) + "\n"
+	}
+	body := "---\n\n# " + r.name + "\n\n" + r.agent.Objective + "\n\n" +
+		r.agent.Context + "\n\n" + r.agent.Evidence + "\n\n" + r.agent.Memory + "\n\n"
+	if !r.agent.Primary {
+		body += "Skills asociadas: " + strings.Join(r.agent.Skills, ", ") + ". Sigue el procedimiento incluido; no cargues skills ni uses herramientas.\n\n"
+	}
+	return frontmatter + body + r.body
+}
+
+func modelLabel(model string) string {
+	if model == "" {
+		return "host default (not resolved by Adam-AI)"
+	}
+	return model
+}
+
+// Projection returns catalog bytes only for an unchanged, owned resource.
+// Internal roles are read from private Adam state, not the workspace.
+// A missing unmanaged resource can be checked for absence. Foreign files and
+// broken receipts are never passed to a host, not even for discovery.
+func (s Site) Projection() (content, model string, err error) {
+	p, err := s.Preview(true)
+	if err != nil {
+		return "", "", err
+	}
+	o := p.Overview()
+	if p.Conflict != "" || o.Present != o.Managed || o.Managed && !o.Verified {
+		return "", "", errors.New("projection requires an unchanged owned resource or verified absence")
+	}
+	if !o.Managed {
+		return "", "", nil
+	}
+	return p.content, o.InstalledModel, nil
+}
+
+func (p Plan) resourceLines() []string {
+	r := p.resource
+	if r.id == id || r.id == "" {
+		return nil
+	}
+	lines := []string{"Resource: " + r.id, "Description: " + r.description}
+	if r.agent.ID != "" {
+		lines = append(lines, "Associated skills (separately managed): "+strings.Join(r.agent.Skills, ", "))
+		if !p.remove {
+			lines = append(lines, "Selected model: "+modelLabel(p.model))
+		}
+		if p.managed != nil {
+			lines = append(lines, "Recorded model: "+modelLabel(p.managed.Model))
+		}
+	}
+	return lines
+}

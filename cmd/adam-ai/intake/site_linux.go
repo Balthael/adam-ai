@@ -1,4 +1,4 @@
-// Package intake installs one embedded document in an explicitly opted-in Linux lab.
+// Package intake manages embedded project resources in an explicitly opted-in Linux lab.
 package intake
 
 import (
@@ -13,11 +13,12 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/core"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/managedownership"
 	"golang.org/x/sys/unix"
 )
 
-const id = "adam-engagement-intake"
+const id = core.EngagementIntakeID
 const rel = ".opencode/skills/" + id + "/SKILL.md"
 const version = "1.0"
 
@@ -27,6 +28,10 @@ var skill string
 type Site struct {
 	lab, home, workspace, state string
 	writeBytes                  func(string, *os.File, []byte) error
+	beforeCoreWithdraw          func(string) error
+	resource                    resource
+	model                       string
+	config                      CoreConfig
 }
 
 // NewSite accepts only the fixed pair of siblings in a private test lab.
@@ -43,10 +48,23 @@ func NewSite(lab, home, workspace, xdg string) (Site, error) {
 	if !strings.HasPrefix(xdg, home+"/") || filepath.Clean(xdg) != xdg || strings.IndexFunc(xdg, func(r rune) bool { return r < 32 || r == 127 }) >= 0 {
 		return Site{}, errors.New("XDG_STATE_HOME must be inside the isolated HOME")
 	}
-	return Site{lab: lab, home: home, workspace: workspace, state: xdg + "/adam-ai"}, nil
+	return Site{lab: lab, home: home, workspace: workspace, state: xdg + "/adam-ai", resource: engagementIntake()}, nil
 }
-func (s Site) target() string  { return s.workspace + "/" + rel }
-func (s Site) receipt() string { return s.state + "/" + id + ".json" }
+func engagementIntake() resource {
+	return resource{id: id, name: "Engagement Intake", path: rel, body: skill}
+}
+func (s Site) target() string {
+	if s.resource.localConfig || s.resource.privateRole {
+		return s.state + "/" + s.resource.path
+	}
+	return s.workspace + "/" + s.resource.path
+}
+func (s Site) receipt() string {
+	if s.resource.privateRole {
+		return s.state + "/" + s.resource.id + ".private.json"
+	}
+	return s.state + "/" + s.resource.id + ".json"
+}
 
 // Open each directory separately: O_NOFOLLOW on only the leaf would still
 // allow a symlink in an ancestor. Keep the parent fd through each mutation.
@@ -139,30 +157,64 @@ type record struct {
 	Host, Component, Workspace, Path, Version, Hash, Prior, Verification string
 	File                                                                 node
 	Directories                                                          map[string]identity
+	Model                                                                string      `json:",omitempty"`
+	Config                                                               *CoreConfig `json:",omitempty"`
 }
+
+var errUnrecognizedReceipt = errors.New("unrecognized ownership record; nothing may be changed")
+
+func (s Site) recordedContent(r record) (string, bool) {
+	if !s.resource.validModel(r.Model) {
+		return "", false
+	}
+	if !s.resource.localConfig {
+		return s.resource.content(r.Model), r.Config == nil
+	}
+	if r.Config == nil {
+		return "", false
+	}
+	b, err := r.Config.document()
+	return b, err == nil
+}
+
 type Plan struct {
-	sitePaths        [3]string
-	remove           bool
-	dirs             []string
-	nodes            map[string]node
-	managed          *record
-	Conflict, Status string
+	sitePaths          [3]string
+	remove             bool
+	resource           resource
+	model, content     string
+	dirs               []string
+	nodes              map[string]node
+	managed            *record
+	withdrawal         bool
+	migrating          bool
+	preferenceMismatch bool
+	Conflict, Status   string
+}
+
+func directoryChain(base, leaf string) []string {
+	var dirs []string
+	for p := leaf; p != base; p = filepath.Dir(p) {
+		dirs = append(dirs, p)
+	}
+	slices.Reverse(dirs)
+	return dirs
 }
 
 func (s Site) directories() []string {
 	dirs := []string{s.lab, s.workspace, s.home}
-	for _, end := range []struct{ base, leaf string }{{s.workspace, filepath.Dir(s.target())}, {s.home, s.state}} {
-		var rev []string
-		for p := end.leaf; p != end.base; p = filepath.Dir(p) {
-			rev = append(rev, p)
-		}
-		slices.Reverse(rev)
-		dirs = append(dirs, rev...)
+	if !s.resource.localConfig && !s.resource.privateRole {
+		dirs = append(dirs, directoryChain(s.workspace, filepath.Dir(s.target()))...)
 	}
-	return dirs
+	return append(dirs, directoryChain(s.home, s.state)...)
 }
 func (s Site) Preview(remove bool) (Plan, error) {
-	p := Plan{sitePaths: [3]string{s.workspace, s.target(), s.receipt()}, remove: remove, dirs: s.directories(), nodes: map[string]node{}}
+	// Site must come from NewSite; avoid deriving paths from an empty root.
+	if s.workspace == "" {
+		return Plan{}, errors.New("requires a private lab under /tmp with an isolated home and workspace")
+	}
+	p := Plan{sitePaths: [3]string{s.workspace, s.target(), s.receipt()}, remove: remove,
+		resource: s.resource, model: s.model, content: s.resource.content(s.model),
+		dirs: s.directories(), nodes: map[string]node{}}
 	for i, d := range p.dirs {
 		n, _, err := inspect(d, true, false)
 		if err != nil {
@@ -183,8 +235,30 @@ func (s Site) Preview(remove bool) (Plan, error) {
 	p.nodes[s.receipt()] = sn
 	if sn.exists() {
 		var r record
-		if sn.Mode&0777 != 0600 || json.Unmarshal(b, &r) != nil || r.Host != "OpenCode" || r.Component != id || r.Workspace != s.workspace || r.Path != s.target() || r.Version != version || r.Prior != "absent" || r.Verification != "SHA-256 verified" || r.Hash != managedownership.Hash([]byte(skill)) || r.File.Hash != r.Hash || !r.File.exists() {
-			return p, errors.New("unrecognized ownership record; nothing may be changed")
+		if sn.Mode&0777 != 0600 || json.Unmarshal(b, &r) != nil {
+			return p, errUnrecognizedReceipt
+		}
+		expected, valid := s.recordedContent(r)
+		if !valid ||
+			r.Host != "OpenCode" || r.Component != s.resource.id || r.Workspace != s.workspace || r.Path != s.target() ||
+			r.Version != version || r.Prior != "absent" || r.Verification != "SHA-256 verified" ||
+			r.Hash != managedownership.Hash([]byte(expected)) ||
+			r.File.Hash != r.Hash || !r.File.exists() {
+			return p, errUnrecognizedReceipt
+		}
+		if s.resource.privateRole {
+			// A migrated role can retain directory ownership from the same
+			// public path so a later removal still cleans up empty Adam dirs.
+			// Fresh private installs neither create nor claim these directories.
+			for _, d := range directoryChain(s.workspace, filepath.Dir(s.publicRole().target())) {
+				if _, owned := r.Directories[d]; owned {
+					n, _, err := inspect(d, true, false)
+					if err != nil {
+						return p, err
+					}
+					p.dirs, p.nodes[d] = append(p.dirs, d), n
+				}
+			}
 		}
 		for dir := range r.Directories {
 			if !slices.Contains(p.dirs[3:], dir) {
@@ -192,6 +266,10 @@ func (s Site) Preview(remove bool) (Plan, error) {
 			}
 		}
 		p.managed = &r
+		if remove {
+			// Withdrawal does not depend on remembering the selected preferences.
+			p.content = expected
+		}
 	}
 	n, _, err := inspect(s.target(), false, p.managed != nil)
 	if err != nil {
@@ -214,6 +292,14 @@ func (s Site) Preview(remove bool) (Plan, error) {
 		p.Conflict = "file changed or replaced; preserved"
 	default:
 		p.Status = "Managed and verified (SHA-256)"
+		if !remove && p.model != p.managed.Model {
+			p.preferenceMismatch = true
+			p.Conflict = "model differs; review removal before installing"
+		}
+		if !remove && s.resource.localConfig && p.managed.Hash != managedownership.Hash([]byte(p.content)) {
+			p.preferenceMismatch = true
+			p.Conflict = "Core preferences differ; review removal before installing"
+		}
 	}
 	// Never clear a withdrawal from a previous incomplete operation.
 	for _, path := range append(slices.Clone(p.dirs[3:]), s.target(), s.receipt()) {
@@ -228,6 +314,7 @@ func (s Site) Preview(remove bool) (Plan, error) {
 		e = unix.Fstatat(fd, filepath.Base(path)+".adam-withdraw", &st, unix.AT_SYMLINK_NOFOLLOW)
 		unix.Close(fd)
 		if e == nil {
+			p.withdrawal = true
 			p.Conflict = "preserved withdrawal resource: " + path + ".adam-withdraw"
 			break
 		}
@@ -240,7 +327,7 @@ func (s Site) Preview(remove bool) (Plan, error) {
 
 // Changes reports whether there are actual, conflict-free mutations to approve.
 func (p Plan) Changes() bool {
-	return p.Conflict == "" && (p.remove == (p.managed != nil))
+	return p.Conflict == "" && (p.migrating || p.remove == (p.managed != nil))
 }
 
 func (p Plan) Lines() []string {
@@ -248,8 +335,10 @@ func (p Plan) Lines() []string {
 	if p.remove {
 		verb = "Removal Plan"
 	}
-	lines := []string{verb, "Host: OpenCode | Component: Engagement Intake (Skill " + version + ")", "Workspace: " + p.sitePaths[0], "Destination: " + p.sitePaths[1], "Ownership record: " + p.sitePaths[2], p.Status}
-	lines = append(lines, "Expected content SHA-256: "+managedownership.Hash([]byte(skill)))
+	lines := []string{verb, "Host: OpenCode | Component: " + p.resource.name + " (" + p.resource.kind() + " " + version + ")"}
+	lines = append(lines, p.resourceLines()...)
+	lines = append(lines, "Workspace: "+p.sitePaths[0], "Destination: "+p.sitePaths[1], "Ownership record: "+p.sitePaths[2], p.Status)
+	lines = append(lines, "Expected content SHA-256: "+managedownership.Hash([]byte(p.content)))
 	if p.Conflict != "" {
 		return append(lines, "Conflict: "+p.Conflict, "No changes allowed.")
 	}
@@ -291,6 +380,7 @@ func (p Plan) Inspection() []string {
 		}
 	}
 	lines := []string{"Destination: " + p.sitePaths[1], "Existence: " + file, "Ownership: " + ownership, "Content: " + verified, "OpenCode loading: not verified"}
+	lines = append(lines, p.resourceLines()...)
 	if p.Conflict != "" {
 		lines = append(lines, "Conflict: "+p.Conflict)
 	}

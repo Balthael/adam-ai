@@ -79,6 +79,10 @@ func (m menu) View() tea.View {
 }
 
 func (m *menu) input(key string) (quit bool) {
+	if (key == "up" || key == "down" || key == "back") && m.setup.coreKey(key) {
+		m.scroll = 0
+		return false
+	}
 	switch key {
 	case "quit":
 		return true

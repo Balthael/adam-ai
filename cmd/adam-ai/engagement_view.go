@@ -232,7 +232,12 @@ func (f engagementFlow) frame(w, h int) (string, string) {
 		var offer bool
 		windowTitle, offer = f.display.propose(p)
 		info = reviewHint
-		if f.screen == "ev-review" {
+		if f.screen == "ev-role-review" {
+			info = "Read the entire selection before confirming."
+			if offer {
+				info = "Y Deliver without running a model"
+			}
+		} else if f.screen == "ev-review" {
 			info = "Read all import details before confirming."
 			if offer {
 				info = "Y Import copy"

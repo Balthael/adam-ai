@@ -24,6 +24,7 @@ type importPlan struct {
 }
 
 type evidenceLab struct {
+	roles   *roleLab
 	store   evidenceFiles
 	memory  evidenceMemory
 	prepare func(string, string, core.EvidenceDeclaration) (importPlan, error)
@@ -116,6 +117,9 @@ func (f *engagementFlow) memoryStatus(save bool) {
 func (f *engagementFlow) evidenceKey(key string, w, h int) bool {
 	a := f.evidence
 	k := strings.ToLower(key)
+	if a.roles != nil && f.roleKey(k, w, h) {
+		return true
+	}
 	if f.screen == "record" && k == "v" {
 		if f.load(f.record.ID) {
 			f.evidenceList()

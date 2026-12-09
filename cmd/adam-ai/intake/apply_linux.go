@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/pipeline"
 	"golang.org/x/sys/unix"
@@ -42,11 +43,7 @@ func parentFD(path string, dirs map[string]node) (int, error) {
 }
 
 // Cooperating installs lock the existing lab directory, without a lock file.
-// Plan equality includes parent identities, absence, file identity, mode and hashes.
-func (s Site) Apply(p Plan, approved bool) error {
-	if !approved {
-		return errors.New("cancelled; no changes")
-	}
+func (s Site) withLabLock(apply func() error) error {
 	fd, err := dirFD(s.lab)
 	if err != nil {
 		return err
@@ -55,26 +52,36 @@ func (s Site) Apply(p Plan, approved bool) error {
 	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		return errors.New("lab busy; review a new plan")
 	}
-	now, err := s.Preview(p.remove)
-	if err != nil {
-		return err
+	return apply()
+}
+
+// Plan equality includes parent identities, absence, file identity, mode and hashes.
+func (s Site) Apply(p Plan, approved bool) error {
+	if !approved {
+		return errors.New("cancelled; no changes")
 	}
-	if !p.matches(now) {
-		return errors.New("plan changed; approval expired. Review a new plan")
-	}
-	if p.Conflict != "" {
-		return errors.New(p.Conflict)
-	}
-	if p.remove {
-		if p.managed == nil {
+	return s.withLabLock(func() error {
+		now, err := s.Preview(p.remove)
+		if err != nil {
+			return err
+		}
+		if !p.matches(now) {
+			return errors.New("plan changed; approval expired. Review a new plan")
+		}
+		if p.Conflict != "" {
+			return errors.New(p.Conflict)
+		}
+		if p.remove {
+			if p.managed == nil {
+				return nil
+			}
+			return s.remove(p)
+		}
+		if p.managed != nil {
 			return nil
 		}
-		return s.remove(p)
-	}
-	if p.managed != nil {
-		return nil
-	}
-	return s.install(p)
+		return s.install(p)
+	})
 }
 
 func (s Site) install(p Plan) error {
@@ -82,12 +89,31 @@ func (s Site) install(p Plan) error {
 	for path, n := range p.nodes {
 		dirs[path] = n
 	}
-	r := record{Host: "OpenCode", Component: id, Workspace: s.workspace, Path: s.target(), Version: version, Prior: "absent", Verification: "SHA-256 verified", Directories: map[string]identity{}}
+	o := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy())
+	defer o.Finish()
+	return o.Execute(pipeline.StagePlan{Apply: s.installSteps(p, dirs, map[string]bool{}, "", nil)}).Err
+}
+
+// installSteps is the single creation path for U3 and the Core bundle.
+// prior supplies directory claims only from a receipt verified for migration.
+func (s Site) installSteps(p Plan, dirs map[string]node, scheduled map[string]bool, prefix string, prior *record) []pipeline.Step {
+	r := record{Host: "OpenCode", Component: p.resource.id, Workspace: s.workspace, Path: s.target(), Version: version, Prior: "absent", Verification: "SHA-256 verified", Directories: map[string]identity{}, Model: p.model}
+	if s.resource.localConfig {
+		r.Config = &s.config
+	}
+	if prior != nil {
+		for path, id := range prior.Directories {
+			if n := dirs[path]; n.exists() && n.ID == id {
+				r.Directories[path] = id
+			}
+		}
+	}
 	var steps []pipeline.Step
 	for _, path := range p.dirs {
-		if dirs[path].exists() {
+		if dirs[path].exists() || scheduled[path] {
 			continue
 		}
+		scheduled[path] = true
 		steps = append(steps, operation{"mkdir " + path, func() error {
 			fd, e := parentFD(path, dirs)
 			if e != nil {
@@ -106,31 +132,34 @@ func (s Site) install(p Plan) error {
 			return nil
 		}, func() error { return discard(path, dirs[path], true, dirs) }})
 	}
-	var installed node
-	steps = append(steps, operation{"create skill", func() error {
+	var installed, received node
+	steps = append(steps, operation{prefix + "create " + strings.ToLower(p.resource.kind()), func() error {
 		var e error
-		installed, e = s.create(s.target(), []byte(skill), dirs)
+		installed, e = s.create(s.target(), []byte(p.content), dirs)
 		return e
 	}, func() error { return discard(s.target(), installed, false, dirs) }},
-		operation{"verify content", func() error {
+		operation{prefix + "verify content", func() error {
 			n, b, e := inspect(s.target(), false, true)
-			if e != nil || n != installed || string(b) != skill {
+			if e != nil || n != installed || string(b) != p.content {
 				return errors.New("installed content did not verify")
 			}
 			r.File = n
 			r.Hash = n.Hash
 			return nil
-		}, nil}, operation{"record ownership", func() error {
-			b, e := json.MarshalIndent(r, "", "  ")
-			if e != nil {
-				return e
-			}
-			_, e = s.create(s.receipt(), append(b, '\n'), dirs)
+		}, nil}, operation{prefix + "record ownership", func() error {
+			var e error
+			received, e = s.writeRecord(r, dirs)
 			return e
-		}, nil})
-	o := pipeline.NewOrchestrator(pipeline.DefaultRollbackPolicy())
-	defer o.Finish()
-	return o.Execute(pipeline.StagePlan{Apply: steps}).Err
+		}, func() error { return discard(s.receipt(), received, false, dirs) }})
+	return steps
+}
+
+func (s Site) writeRecord(r record, dirs map[string]node) (node, error) {
+	b, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return node{}, err
+	}
+	return s.create(s.receipt(), append(b, '\n'), dirs)
 }
 
 func (s Site) create(path string, b []byte, dirs map[string]node) (node, error) {
@@ -243,10 +272,14 @@ func (s Site) remove(p Plan) error {
 	if err := discard(s.receipt(), p.nodes[s.receipt()], false, p.nodes); err != nil {
 		return fmt.Errorf("partial removal: review remaining ownership record: %w", err)
 	}
+	return cleanupDirectories(p.dirs, p.nodes, p.managed.Directories)
+}
+
+func cleanupDirectories(paths []string, dirs map[string]node, owned map[string]identity) error {
 	var problems []error
-	for _, path := range slices.Backward(p.dirs) {
-		if id, owned := p.managed.Directories[path]; owned && p.nodes[path].exists() && p.nodes[path].ID == id {
-			if err := discard(path, p.nodes[path], true, p.nodes); err != nil {
+	for _, path := range slices.Backward(paths) {
+		if id, ok := owned[path]; ok && dirs[path].exists() && dirs[path].ID == id {
+			if err := discard(path, dirs[path], true, dirs); err != nil {
 				problems = append(problems, fmt.Errorf("partial directory cleanup: %s: %w", path, err))
 			}
 		}
