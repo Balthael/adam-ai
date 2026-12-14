@@ -48,6 +48,7 @@ func TestPassiveExecutable(t *testing.T) {
 		// Linked for U6's explicit interactive lab, never active in passive mode.
 		"cmd/adam-ai/evidencestore": true, "cmd/adam-ai/evidencememory": true,
 		"cmd/adam-ai/agentcontext": true, // U7 opt-in only; not an agent runtime.
+		"cmd/adam-ai/native":       true, // Passive tool descriptors. u8lab must remain outside this graph.
 		// Core's portable preferences and dependency graph; passive preview
 		// must still pass the runtime no-I/O checks below.
 		"cmd/adam-ai/routing": true, "internal/planner": true,
@@ -104,7 +105,7 @@ func TestPassiveExecutable(t *testing.T) {
 	before := snapshot(t, home)
 	probe := filepath.Join(path, "opencode")
 	canary := "#!/bin/sh\n: > \"$HOME/PROGRAM_RAN\"\n"
-	for _, name := range []string{"engram", "git", "gh", "npm", "gentle-ai", "tmux"} {
+	for _, name := range []string{"engram", "git", "gh", "npm", "gentle-ai", "tmux", "curl", "nmap", "whatweb", "nuclei", "testssl.sh", "nxc"} {
 		write(filepath.Join(path, name), canary, 0700)
 	}
 	tracer, err := exec.LookPath("strace")

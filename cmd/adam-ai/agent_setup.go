@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/native"
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/routing"
 )
 
@@ -139,7 +140,7 @@ func (f *setupFlow) corePreview(remove, manage bool) {
 			state = "Partial or conflicting Core installation."
 		}
 		f.show("manage", "Manage installation  /  Adam-AI Core", "Project: "+p.workspace, state,
-			"Host loading is a separate check.", "Memory: "+a.memory)
+			"Host loading is a separate check.", "Memory: "+a.memory, "t: Native tool diagnostics (passive)")
 		if p.conflict != "" {
 			f.lines = append(f.lines, "Conflict: "+p.conflict)
 		}
@@ -271,6 +272,11 @@ func (f *setupFlow) coreKey(key string) bool {
 		}
 	case "manage", "verify", "result":
 		switch key {
+		case "t":
+			if f.screen != "manage" {
+				return false
+			}
+			f.show("verify", native.Diagnostics()...)
 		case "r":
 			if f.screen == "manage" && f.plan.actionable() {
 				f.corePreview(true, false)
