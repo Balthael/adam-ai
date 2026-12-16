@@ -102,6 +102,8 @@ func interactive(in *os.File, output io.Writer, o observation) (bool, error) {
 			a.roles = r
 			m.setup.agents = coreSetup(s, cwd, probe, catalog)
 		}
+	} else {
+		m.setup.agents = projectSetup(os.Getwd, os.Getenv("HOME"), os.Getenv("XDG_STATE_HOME"))
 	}
 	env := []string{} // Non-nil even if no color hints are set: do not inherit the full environment.
 	for _, name := range []string{"TERM", "COLORTERM", "NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "TERM_PROGRAM"} {
@@ -170,14 +172,24 @@ func coreSetup(site intake.Site, cwd string, probe hostCheck, catalog func() ([]
 		}
 		return cfg.Validate(live)
 	}
-	a.review = func(cfg routing.Preferences, remove bool) (setupPlan, error) {
+	a.review = coreReview(site, ready, nil)
+	return a
+}
+
+// Both destinations use the same single-use plan adapter and U7 transaction.
+func coreReview(site intake.Site, ready func(routing.Preferences) error, references func() intake.DocumentReferencePolicy) func(routing.Preferences, bool) (setupPlan, error) {
+	return func(cfg routing.Preferences, remove bool) (setupPlan, error) {
 		cfg.Overrides = maps.Clone(cfg.Overrides)
 		if !remove {
 			if err := ready(cfg); err != nil {
 				return setupPlan{}, err
 			}
 		}
-		p, err := site.PreviewCore(intake.CoreConfig{Common: cfg.Common, Overrides: cfg.Overrides}, remove)
+		input := intake.CoreConfig{Common: cfg.Common, Overrides: cfg.Overrides}
+		if references != nil && !remove {
+			input.References = references()
+		}
+		p, err := site.PreviewCore(input, remove)
 		if err != nil {
 			return setupPlan{}, err
 		}
@@ -194,5 +206,4 @@ func coreSetup(site intake.Site, cwd string, probe hostCheck, catalog func() ([]
 		}
 		return v, nil
 	}
-	return a
 }

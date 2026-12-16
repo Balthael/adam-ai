@@ -30,6 +30,9 @@ func (o operation) Rollback() error {
 
 func parentFD(path string, dirs map[string]node) (int, error) {
 	parent := filepath.Dir(path)
+	if dirs["/"].exists() {
+		return openApprovedProjectDir(parent, dirs)
+	}
 	fd, e := dirFD(parent)
 	if e != nil {
 		return -1, e
@@ -60,6 +63,9 @@ func (s Site) Apply(p Plan, approved bool) error {
 	if !approved {
 		return errors.New("cancelled; no changes")
 	}
+	if s.project {
+		return errors.New("project changes require an approved Core plan")
+	}
 	return s.withLabLock(func() error {
 		now, err := s.Preview(p.remove)
 		if err != nil {
@@ -82,6 +88,21 @@ func (s Site) Apply(p Plan, approved bool) error {
 		}
 		return s.install(p)
 	})
+}
+
+func (s Site) withSiteLock(dirs map[string]node, apply func() error) error {
+	if !s.project {
+		return s.withLabLock(apply)
+	}
+	fd, err := openApprovedProjectDir(s.workspace, dirs)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(fd)
+	if err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		return errors.New("project busy; review a new plan")
+	}
+	return apply()
 }
 
 func (s Site) install(p Plan) error {
@@ -123,14 +144,22 @@ func (s Site) installSteps(p Plan, dirs map[string]node, scheduled map[string]bo
 			if e = unix.Mkdirat(fd, filepath.Base(path), 0700); e != nil {
 				return e
 			}
-			n, _, e := inspect(path, true, false)
+			n, _, e := inspectAt(fd, path, true, false)
 			if e != nil || !n.exists() {
 				return fmt.Errorf("partial: cannot identify new directory %s", path)
 			}
 			dirs[path] = n
-			r.Directories[path] = n.ID
+			if s.claimableDirectory(path) {
+				r.Directories[path] = n.ID
+			}
 			return nil
-		}, func() error { return discard(path, dirs[path], true, dirs) }})
+		}, func() error {
+			// Shared state infrastructure is never a project resource.
+			if s.claimableDirectory(path) {
+				return discard(path, dirs[path], true, dirs)
+			}
+			return nil
+		}})
 	}
 	var installed, received node
 	steps = append(steps, operation{prefix + "create " + strings.ToLower(p.resource.kind()), func() error {
@@ -139,7 +168,7 @@ func (s Site) installSteps(p Plan, dirs map[string]node, scheduled map[string]bo
 		return e
 	}, func() error { return discard(s.target(), installed, false, dirs) }},
 		operation{prefix + "verify content", func() error {
-			n, b, e := inspect(s.target(), false, true)
+			n, b, e := inspectPlanned(s.target(), true, dirs)
 			if e != nil || n != installed || string(b) != p.content {
 				return errors.New("installed content did not verify")
 			}
@@ -148,6 +177,7 @@ func (s Site) installSteps(p Plan, dirs map[string]node, scheduled map[string]bo
 			return nil
 		}, nil}, operation{prefix + "record ownership", func() error {
 			var e error
+			r.Parents = s.receiptParents(dirs)
 			received, e = s.writeRecord(r, dirs)
 			return e
 		}, func() error { return discard(s.receipt(), received, false, dirs) }})
@@ -186,7 +216,7 @@ func (s Site) create(path string, b []byte, dirs map[string]node) (node, error) 
 	if statErr := unix.Fstat(fd, &st); statErr != nil {
 		return node{}, fmt.Errorf("partial: cannot identify %s: %w", path, statErr)
 	}
-	n, got, readErr := inspect(path, false, true)
+	n, got, readErr := inspectAt(parent, path, false, true)
 	if readErr != nil || n.ID != (identity{uint64(st.Dev), st.Ino}) || st.Ctim != n.Ctime {
 		return node{}, fmt.Errorf("partial: new file identity changed at %s; not removing it", path)
 	}
@@ -211,7 +241,7 @@ func discard(path string, want node, directory bool, dirs map[string]node) error
 		return e
 	}
 	defer unix.Close(fd)
-	n, _, e := inspect(path, directory, !directory)
+	n, _, e := inspectAt(fd, path, directory, !directory)
 	if e != nil {
 		return e
 	}
@@ -247,7 +277,7 @@ func discard(path string, want node, directory bool, dirs map[string]node) error
 		}
 		return cause
 	}
-	moved, _, e := inspect(filepath.Join(filepath.Dir(path), hold), directory, !directory)
+	moved, _, e := inspectAt(fd, filepath.Join(filepath.Dir(path), hold), directory, !directory)
 	if e != nil || moved.ID != want.ID || moved.Mode != want.Mode || moved.Hash != want.Hash {
 		return restore(fmt.Errorf("identity changed while withdrawing %s", path))
 	}

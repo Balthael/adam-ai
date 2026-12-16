@@ -1,0 +1,6 @@
+{
+  "name": "adam-document",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": { ".": "./index.ts", "./tui": "./tui.ts" }
+}

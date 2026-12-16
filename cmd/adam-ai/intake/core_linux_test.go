@@ -1,8 +1,10 @@
 package intake
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"strings"
@@ -61,6 +63,152 @@ func coreApply(t *testing.T, s Site, p CorePlan) {
 	}
 }
 
+// Seed real files and receipts without depending on a git checkout or
+// maintaining a second installation pipeline in the tests.
+func fourSkillProject(t *testing.T, model string, proposal bool) (Site, Site, string) {
+	t.Helper()
+	lab := labSite(t)
+	s, err := NewProjectSite(lab.workspace, lab.home, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := u7Resource(t, s, "adam-orchestrator", model)
+	old.resource.documentProposal = proposal
+	for _, prior := range []Site{s, u7Resource(t, s, "adam-evidence-handling", ""),
+		u7Resource(t, s, "adam-hypothesis-handling", ""), u7Resource(t, s, "adam-finding-review", ""), old} {
+		if err := prior.install(preview(t, prior, false)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return s, old, lab.lab
+}
+
+func TestProjectFourSkillInstallation(t *testing.T) {
+	const model = "fixture/prior#low"
+	for _, tc := range []struct {
+		name             string
+		proposal, remove bool
+	}{
+		{"update proposal generation", true, false},
+		{"withdraw proposal generation", true, true},
+		{"update pre-proposal generation", false, false},
+		{"withdraw pre-proposal generation", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, old, root := fourSkillProject(t, model, tc.proposal)
+			foreign := s.workspace + "/.opencode/skills/operator-notes/SKILL.md"
+			write(t, foreign, "operator's own skill")
+			foreignBefore := image(t, root)[foreign]
+			previous := old.resource.content(model)
+			checkBody := func(want string) {
+				t.Helper()
+				b, err := os.ReadFile(old.target())
+				if err != nil || string(b) != want {
+					t.Fatalf("unexpected primary definition: %v", err)
+				}
+			}
+			scope := s.workspace + "/.opencode/skills/adam-scope-handling/SKILL.md"
+			p := corePreview(t, s, CoreConfig{Common: model}, tc.remove)
+			if err := s.ApplyCore(p, false); err == nil {
+				t.Fatal("accepted a cancelled change")
+			}
+			checkBody(previous)
+			assertAbsent(t, scope)
+			coreApply(t, s, p)
+			if !tc.remove {
+				checkBody(oldWithProjectContract(model, old))
+				if b, err := os.ReadFile(scope); err != nil || string(b) != scopeHandling {
+					t.Fatalf("missing owned fifth skill: %v", err)
+				}
+				if again := corePreview(t, s, CoreConfig{Common: model}, false); !again.Verified || again.Changes() {
+					t.Fatal("updating the same installation again requested a change")
+				}
+				coreApply(t, s, corePreview(t, s, CoreConfig{}, true))
+			}
+			assertAbsent(t, old.target())
+			assertAbsent(t, old.receipt())
+			assertAbsent(t, scope)
+			if image(t, root)[foreign] != foreignBefore {
+				t.Fatal("changed an unrelated operator skill")
+			}
+		})
+	}
+}
+
+func TestProjectFourSkillConflictsPreserveTree(t *testing.T) {
+	for _, generation := range []string{"pre-proposal", "proposal"} {
+		for _, change := range []string{"primary edited", "primary replaced", "skill edited", "foreign fifth skill"} {
+			t.Run(generation+"/"+change, func(t *testing.T) {
+				s, old, root := fourSkillProject(t, "", generation == "proposal")
+				switch change {
+				case "primary edited":
+					write(t, old.target(), "operator edit")
+				case "primary replaced":
+					write(t, old.target()+".replacement", old.resource.content(""))
+					if err := os.Rename(old.target()+".replacement", old.target()); err != nil {
+						t.Fatal(err)
+					}
+				case "skill edited":
+					write(t, s.target(), "operator edit")
+				case "foreign fifth skill":
+					write(t, s.workspace+"/.opencode/skills/adam-scope-handling/SKILL.md", scopeHandling)
+				}
+				before := image(t, root)
+				for _, remove := range []bool{false, true} {
+					p := corePreview(t, s, CoreConfig{}, remove)
+					if p.Conflict == "" || p.Changes() || s.ApplyCore(p, true) == nil || !maps.Equal(before, image(t, root)) {
+						t.Fatalf("did not preserve the conflicting installation (remove=%v)", remove)
+					}
+				}
+			})
+		}
+	}
+}
+
+func oldWithProjectContract(model string, s Site) string {
+	s.resource.documentProposal = true
+	s.resource.contextualSkills = true
+	s.resource.body += "\n" + projectInstructions
+	return s.resource.content(model)
+}
+
+func TestProjectFiveSkillPolicyUpgradeAndWithdrawal(t *testing.T) {
+	for _, remove := range []bool{false, true} {
+		t.Run(fmt.Sprintf("remove=%v", remove), func(t *testing.T) {
+			const model = "fixture/prior#low"
+			lab := labSite(t)
+			s, err := NewProjectSite(lab.workspace, lab.home, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			old := u7Resource(t, s, "adam-orchestrator", model)
+			old.resource.documentProposal = true
+			old.resource.body += "\n" + previousProjectInstructions
+			// Digest of the default-model primary from the actual T5 installation.
+			if fmt.Sprintf("%x", sha256.Sum256([]byte(old.resource.content("")))) != "b40db138785c9ab852c0b80ab87ea02f1a4b3bb95596a5fbac20d056396a728f" {
+				t.Fatal("fixture no longer reproduces the previous installed generation")
+			}
+			if err := old.install(preview(t, old, false)); err != nil {
+				t.Fatal(err)
+			}
+			p := corePreview(t, s, CoreConfig{Common: model}, remove)
+			if p.Conflict != "" || !p.Changes() {
+				t.Fatal(p.Lines)
+			}
+			coreApply(t, s, p)
+			if !remove {
+				b, err := os.ReadFile(old.target())
+				if err != nil || !strings.Contains(string(b), `model: "fixture/prior#low"`) ||
+					strings.Count(string(b), `"action":"skill"`) != 5 {
+					t.Fatalf("updated generation missing model or skill rules: %v", err)
+				}
+				coreApply(t, s, corePreview(t, s, CoreConfig{}, true))
+			}
+			assertAbsent(t, old.target())
+		})
+	}
+}
+
 func TestCoreApprovedLifecycle(t *testing.T) {
 	s := labSite(t)
 	write(t, s.workspace+"/.opencode/agents/user.md", "operator bytes")
@@ -89,6 +237,7 @@ func TestCoreApprovedLifecycle(t *testing.T) {
 		t.Fatal("planning or cancelling changed the lab")
 	}
 	coreApply(t, s, p)
+	assertAbsent(t, s.workspace+"/.opencode/skills/adam-scope-handling")
 	got, err := s.ReadCoreConfig()
 	if err != nil || got.Common != cfg.Common || !maps.Equal(got.Overrides, cfg.Overrides) {
 		t.Fatalf("readback = %+v, %v", got, err)
@@ -100,6 +249,9 @@ func TestCoreApprovedLifecycle(t *testing.T) {
 			t.Fatalf("missing %s: %v", rel, err)
 		}
 		if strings.HasPrefix(rel, "agents/") {
+			if strings.Contains(string(b), "## Working with the operator") {
+				t.Fatal("project-only instructions were installed in the historical lab")
+			}
 			if !strings.Contains(string(b), "\npermissions: [{\"action\":\"*\",\"resource\":\"*\",\"effect\":\"deny\"}]\n") {
 				t.Fatalf("missing deny-all in %s", rel)
 			}

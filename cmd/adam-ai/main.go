@@ -12,13 +12,13 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/system"
 )
 
-const help = `Adam-AI · Vista previa local del perfil Core
+const help = `Adam-AI · Configurador del ecosistema
 
 Uso: adam-ai [preview]
      adam-ai --help
      adam-ai --version
 
-Sin argumentos, abre el menú si la entrada y la salida son terminales.
+Sin argumentos, abre el configurador de proyecto si la entrada y la salida son terminales.
 En una tubería, o con preview, muestra el informe estático. Solo observa la plataforma
 y busca OpenCode en PATH; no ejecuta el cliente ni instala componentes.
 `
@@ -32,6 +32,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		report = help
 	case len(args) == 1 && args[0] == "--version":
 		report = "Adam-AI dev\n"
+	case len(args) == 1 && args[0] == "--document-helper":
+		return runDocumentHelper(os.Stdin, stdout, stderr)
 	case len(args) == 0 || (len(args) == 1 && args[0] == "preview"):
 		platform := system.PassivePlatformIdentity()
 		if platform.OS != "linux" {

@@ -86,6 +86,9 @@ type artifactReader struct {
 }
 
 func (s *Store) openSource(path string) (artifactReader, error) {
+	if s.project != nil {
+		return s.openProjectSource(path)
+	}
 	lab, err := s.openLab()
 	if err != nil {
 		return artifactReader{}, err

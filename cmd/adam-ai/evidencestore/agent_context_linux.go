@@ -23,7 +23,7 @@ var (
 // the selected tuple and canonical metadata during the same artifact read.
 // Callers must separately enforce engagement policy and operator approval.
 func (s *Store) ReadAgentFixture(engagementID, evidenceID, sha256 string) ([]byte, error) {
-	if !lowerHex(sha256, 64) {
+	if s.project != nil || !lowerHex(sha256, 64) {
 		return nil, ErrAgentFixtureUnverified
 	}
 	dir, err := s.openRecord(engagementID, evidenceID)

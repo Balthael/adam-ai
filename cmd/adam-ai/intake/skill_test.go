@@ -16,4 +16,14 @@ func TestProjectSkillContract(t *testing.T) {
 			t.Errorf("missing %q", field)
 		}
 	}
+	// These are requirements on the shipped instructions, not a test of model behavior.
+	for _, rule := range []string{
+		"not a requirement", "Do not invent deliverables, restrictions",
+		"pending stop conditions", "Do not infer dates or approval",
+		"Ask only for the clarification", "do not expand ranges or infer related assets",
+	} {
+		if !strings.Contains(string(b), rule) {
+			t.Errorf("intake instructions missing %q", rule)
+		}
+	}
 }

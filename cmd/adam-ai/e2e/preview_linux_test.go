@@ -52,6 +52,8 @@ func TestPassiveExecutable(t *testing.T) {
 		// Core's portable preferences and dependency graph; passive preview
 		// must still pass the runtime no-I/O checks below.
 		"cmd/adam-ai/routing": true, "internal/planner": true,
+		// The private document helper is an explicit pipe-only entrypoint.
+		"cmd/adam-ai/projectdocs": true, "cmd/adam-ai/projectpaths": true,
 	}
 	visualDeps, err := os.ReadFile("charm_linux_deps.txt")
 	if err != nil {

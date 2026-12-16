@@ -7,7 +7,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 )
 
-var options = [...]string{"Start setup", "Environment check", "AI clients", "Security profiles", "About", "Quit"}
+var options = [...]string{"Configure ecosystem", "Manage installation", "Advanced diagnostics", "About", "Quit"}
 
 // Zero is the main page; the numbered detail pages have no action callbacks.
 type menu struct {
@@ -30,6 +30,9 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.PasteMsg:
 		if m.eng.editing() {
 			m.eng.appendText(v.Content)
+		} else if m.setup.screen == "core-catalog" {
+			m.setup.pasteCatalog(v.Content)
+			m.scroll = 0
 		}
 	case tea.KeyPressMsg:
 		if m.eng.screen != "" {
@@ -129,15 +132,35 @@ func (m *menu) input(key string) (quit bool) {
 			return true
 		}
 		m.page, m.scroll = m.cursor+1, 0
-		if m.names()[m.cursor] == "Engagements" {
+		switch m.names()[m.cursor] {
+		case "Engagements":
 			m.eng.list()
-			return false
-		}
-		if m.setup.review != nil && (m.cursor == 0 || m.cursor == 5) {
-			m.setup.open(m.cursor == 5)
+		case "Start setup", "Configure ecosystem", "Manage installation":
+			if m.setup.agents != nil || m.setup.review != nil {
+				m.setup.open(m.names()[m.cursor] == "Manage installation")
+			}
 		}
 	}
 	return false
+}
+
+// Installation and operations are separate surfaces. Product diagnostics
+// observe the environment; they never enter an engagement or dispatch a tool.
+func (m menu) detailContent(o observation) []string {
+	if m.setup.review != nil {
+		return o.details(m.page)
+	}
+	switch m.page {
+	case 1:
+		return []string{options[0], "", "Host: OpenCode", o.clientStatus(), "No project installation plan is available. Nothing will be written."}
+	case 2:
+		return []string{options[1], "", "No project installation has been verified.", "Only files owned by Adam may be changed."}
+	case 3:
+		return append([]string{options[2], ""}, o.details(2)[2:]...)
+	case 4:
+		return o.details(5)
+	}
+	return nil
 }
 
 func (o observation) clientStatus() string {

@@ -20,6 +20,31 @@ func u7Resource(t *testing.T, s Site, id, model string) Site {
 	return selected
 }
 
+func TestOrchestratorSkillPolicyPerGeneration(t *testing.T) {
+	s := u7Resource(t, labSite(t), "adam-orchestrator", "")
+	for _, tt := range []struct {
+		name                 string
+		proposal, contextual bool
+		limit                string
+		exceptions           int
+	}{
+		{"U7", false, false, "Do not run tools, load skills,", 0},
+		{"T5", true, false, "Do not run any other tool, load skills,", 1},
+		{"project", true, true, "Apart from loading a permitted Core skill", 6},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := s.resource
+			r.documentProposal, r.contextualSkills = tt.proposal, tt.contextual
+			def := r.content("")
+			if !strings.Contains(def, tt.limit) || strings.Count(def, `"effect":"allow"`) != tt.exceptions ||
+				strings.Contains(def, `"action":"skill"`) != tt.contextual ||
+				strings.Contains(def, `"action":"adam_propose_document"`) != tt.proposal {
+				t.Fatal("rendered permission rules and instruction limits disagree")
+			}
+		})
+	}
+}
+
 func TestU7ClosedResourceCatalog(t *testing.T) {
 	want := []string{"adam-analyst", "adam-reviewer", "adam-orchestrator", "adam-evidence-handling", "adam-hypothesis-handling", "adam-finding-review"}
 	ids := AgentResourceIDs()

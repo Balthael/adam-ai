@@ -63,12 +63,20 @@ func (b *Bridge) openDir(path string, create bool) (*os.File, error) {
 func openChild(fd int, name string, create bool) (int, error) {
 	next, err := unix.Openat(fd, name, dirFlags, 0)
 	if create && errors.Is(err, unix.ENOENT) {
-		if err := unix.Mkdirat(fd, name, 0700); err != nil && !errors.Is(err, unix.EEXIST) {
+		if err := mkdirPrivate(fd, name); err != nil {
 			return -1, err
 		}
 		return unix.Openat(fd, name, dirFlags, 0)
 	}
 	return next, err
+}
+
+func mkdirPrivate(fd int, name string) error {
+	err := unix.Mkdirat(fd, name, 0700)
+	if errors.Is(err, unix.EEXIST) {
+		return nil
+	}
+	return err
 }
 
 func ownedDirectory(fd int, strict bool) bool {
@@ -81,12 +89,30 @@ type scope struct {
 	binary    string
 	run, data *os.File
 	lock      *os.File
+	sandbox   *sandbox
 }
 
 func (s *scope) close() {
 	s.data.Close()
-	s.run.Close()
+	if s.sandbox != nil {
+		s.sandbox.close()
+	} else {
+		s.run.Close()
+	}
 	s.lock.Close()
+}
+
+func (b *Bridge) open(owner string, create bool) (*scope, error) {
+	if b != nil && b.roots != nil {
+		return b.openProjectScope(owner, create)
+	}
+	if b == nil || !b.safeLab() {
+		return nil, errLab
+	}
+	if err := checkExecutable(b.binary); err != nil {
+		return nil, err
+	}
+	return b.openScope(owner, create)
 }
 
 func (b *Bridge) openScope(owner string, create bool) (*scope, error) {
@@ -97,8 +123,7 @@ func (b *Bridge) openScope(owner string, create bool) (*scope, error) {
 	if err != nil {
 		return nil, errStorage
 	}
-	fd := int(lock.Fd())
-	if unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB) != nil {
+	if !lockDirectory(lock) {
 		lock.Close()
 		return nil, errors.New("Engram is unavailable: lab evidence memory is busy or cannot be locked")
 	}
@@ -113,7 +138,11 @@ func (b *Bridge) openScope(owner string, create bool) (*scope, error) {
 		lock.Close()
 		return nil, errStorage
 	}
-	return &scope{b.binary, run, data, lock}, nil
+	return &scope{binary: b.binary, run: run, data: data, lock: lock}, nil
+}
+
+func lockDirectory(f *os.File) bool {
+	return unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB) == nil
 }
 
 func privateChild(parent *os.File, name string, create bool) (*os.File, error) {
@@ -146,9 +175,11 @@ func checkExecutable(path string) error {
 // special files before executing it. The lab must not admit hostile writers
 // under the same UID. Nothing outside the two private directories is adopted.
 func (s *scope) checkFiles() (empty bool, err error) {
-	work, err := directoryNames(s.run, 1)
-	if err != nil || len(work) != 0 {
-		return false, errStorage
+	if s.run != nil {
+		work, err := directoryNames(s.run, 1)
+		if err != nil || len(work) != 0 {
+			return false, errStorage
+		}
 	}
 	names, err := directoryNames(s.data, 8)
 	if err != nil {
@@ -167,6 +198,9 @@ func (s *scope) checkFiles() (empty bool, err error) {
 		if unix.Fstatat(int(s.data.Fd()), name, &st, unix.AT_SYMLINK_NOFOLLOW) != nil ||
 			st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&07022 != 0 ||
 			st.Uid != uint32(os.Geteuid()) || st.Nlink != 1 {
+			return false, errStorage
+		}
+		if s.sandbox != nil && !sameMount(s.data, name) {
 			return false, errStorage
 		}
 	}

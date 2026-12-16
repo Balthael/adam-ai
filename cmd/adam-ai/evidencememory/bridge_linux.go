@@ -1,4 +1,4 @@
-// Package evidencememory registers inert references in the offline U6 lab.
+// Package evidencememory registers inert references in offline Engram stores.
 // It neither opens evidence nor authorizes access to it. Callers must first
 // verify the managed copy and bind the reference to the selected engagement.
 package evidencememory
@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/core"
+	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/projectpaths"
 )
 
 const (
@@ -27,6 +28,7 @@ var (
 
 type Bridge struct {
 	lab, home, workspace, root, binary string
+	roots                              *projectpaths.Roots
 }
 
 // New configures the lab location without creating storage or starting Engram.
@@ -66,13 +68,7 @@ func (b *Bridge) reference(owner, id, hash string, save bool) (bool, error) {
 	if !lowerHex(hash, 64) {
 		return false, errors.New("invalid evidence SHA-256")
 	}
-	if b == nil || !b.safeLab() {
-		return false, errLab
-	}
-	if err := checkExecutable(b.binary); err != nil {
-		return false, err
-	}
-	scope, err := b.openScope(owner, save)
+	scope, err := b.open(owner, save)
 	if err != nil || scope == nil {
 		return false, err
 	}
@@ -126,6 +122,12 @@ type observation struct {
 }
 
 func containsReference(blob []byte, expected reference) (bool, error) {
+	refs, err := readReferences(blob, expected.Engagement)
+	_, found := refs[expected]
+	return found, err
+}
+
+func readReferences(blob []byte, owner string) (map[reference]struct{}, error) {
 	var exported struct {
 		Version      string          `json:"version"`
 		Observations []observation   `json:"observations"`
@@ -134,21 +136,21 @@ func containsReference(blob []byte, expected reference) (bool, error) {
 	var prompts []json.RawMessage
 	if json.Unmarshal(blob, &exported) != nil || exported.Version != "0.2.0" || exported.Observations == nil ||
 		json.Unmarshal(exported.Prompts, &prompts) != nil || len(prompts) != 0 {
-		return false, errReadback
+		return nil, errReadback
 	}
+	expectedProject := newReference(owner, "", "").project()
 	seen := make(map[reference]struct{}, len(exported.Observations))
 	for _, obs := range exported.Observations {
 		var got reference
-		if obs.Project != expected.project() || json.Unmarshal([]byte(obs.Content), &got) != nil ||
-			got.Engagement != expected.Engagement || !lowerHex(got.Evidence, 32) || !lowerHex(got.SHA256, 64) ||
+		if obs.Project != expectedProject || json.Unmarshal([]byte(obs.Content), &got) != nil ||
+			got.Engagement != owner || !lowerHex(got.Evidence, 32) || !lowerHex(got.SHA256, 64) ||
 			obs.Title != got.title() || obs.Content != newReference(got.Engagement, got.Evidence, got.SHA256).content() {
-			return false, errReadback
+			return nil, errReadback
 		}
 		if _, duplicate := seen[got]; duplicate {
-			return false, errReadback
+			return nil, errReadback
 		}
 		seen[got] = struct{}{}
 	}
-	_, found := seen[expected]
-	return found, nil
+	return seen, nil
 }

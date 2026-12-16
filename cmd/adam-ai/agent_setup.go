@@ -9,7 +9,6 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/routing"
 )
 
-// The lab supplies a fixed host and project, not arbitrary paths or commands.
 type agentSetup struct {
 	workspace, memory string
 	read              func() (routing.Preferences, error)
@@ -20,6 +19,20 @@ type agentSetup struct {
 	options           []string
 	field             string
 	cursor, phase     int
+	selectProject     func() (string, error)
+	importCatalog     func(string) ([]string, error)
+	projectRecovery   func(error) []string
+	imported          []string
+	manageProject     bool
+	readReferences    func() (bool, error)
+	references        bool
+}
+
+func (a *agentSetup) referenceStatus() string {
+	if a.references {
+		return "ON"
+	}
+	return "OFF"
 }
 
 func label(ref, inherited string) string {
@@ -30,12 +43,41 @@ func label(ref, inherited string) string {
 }
 
 func (f *setupFlow) coreError(title string, err error) {
+	if recovery := f.agents.projectRecovery; recovery != nil {
+		if lines := recovery(err); len(lines) != 0 {
+			f.show("result", append([]string{title}, lines...)...)
+			return
+		}
+	}
 	f.show("result", title, err.Error(), "No approval is pending. Inspect the project before retrying.")
 }
 
 func (f *setupFlow) openCore(manage bool) {
 	a := f.agents
+	if a.selectProject != nil {
+		a.imported = nil
+		a.read, a.review = nil, nil
+		a.manageProject = manage
+		f.show("core-host", "Adam-AI Core", "Select compatible host", "Host: OpenCode  /  V2 project definitions",
+			"Only owned resources can be changed. Adam will not start OpenCode.",
+			"Use OpenCode V2 to load the definitions; no client or provider is installed.")
+		return
+	}
+	f.readCore(manage)
+	if f.screen == "result" || manage {
+		return
+	}
+	f.show("core-destination", "Start setup  /  Adam-AI Core",
+		"Select installation destination", "Host: OpenCode  /  local isolated adapter",
+		"Project: "+a.workspace, "This launcher exposes only this host/project pair.",
+		"Model policy: "+label(a.cfg.Common, "Host default"),
+		"No global configuration will be changed.")
+}
+
+func (f *setupFlow) readCore(manage bool) {
+	a := f.agents
 	a.cfg = routing.Preferences{}
+	a.references = false
 	if a.read != nil {
 		cfg, err := a.read()
 		if err != nil && !manage {
@@ -46,19 +88,33 @@ func (f *setupFlow) openCore(manage bool) {
 			a.cfg = cfg
 		}
 	}
+	if !manage && a.readReferences != nil {
+		var err error
+		a.references, err = a.readReferences()
+		if err != nil {
+			f.coreError("Project reference policy unavailable", err)
+			return
+		}
+	}
 	if manage {
 		f.corePreview(true, true)
-		return
 	}
-	f.show("core-destination", "Start setup  /  Adam-AI Core",
-		"Select installation destination", "Host: OpenCode  /  local isolated adapter",
-		"Project: "+a.workspace, "This launcher exposes only this host/project pair.",
-		"Model policy: "+label(a.cfg.Common, "Host default"),
-		"No global configuration will be changed.")
 }
 
 func (f *setupFlow) coreHome() {
 	a := f.agents
+	if a.selectProject != nil {
+		f.show("core-start", "Configure ecosystem  /  Adam-AI Core", "Host: OpenCode V2  /  Project: "+a.workspace,
+			"Common model: "+label(a.cfg.Common, "Host default"),
+			fmt.Sprintf("Phase overrides: %d  /  other phases inherit", len(a.cfg.Overrides)),
+			"Engram references: "+a.referenceStatus(),
+			"Use host inheritance or import enabled model metadata from OpenCode V2.",
+			"Preferences do not change the host default or dispatch work.")
+		if len(a.imported) != 0 {
+			f.lines = append(f.lines, "Imported metadata (not verified live).")
+		}
+		return
+	}
 	f.show("core-start", "Start setup  /  Adam-AI Core", "Host: OpenCode  /  Isolated Linux laboratory",
 		"Project: "+a.workspace, "Shared project: Adam-Orchestrator", "",
 		"Common model: "+label(a.cfg.Common, "Host default"),
@@ -106,9 +162,13 @@ func (f *setupFlow) picker(field string) {
 
 func (f *setupFlow) modelOptions() {
 	a := f.agents
-	f.show("core-model", "Model configuration  /  "+label(a.field, "Common model"),
-		"Catalog: isolated OpenCode. Listed does not mean authenticated or tested.",
-		"Variants appear only when reported by this host.", "")
+	source := "Catalog: isolated OpenCode. Listed does not mean authenticated or tested."
+	variants := "Variants appear only when reported by this host."
+	if a.selectProject != nil {
+		source = "Operator-provided metadata. Availability and authentication not verified."
+		variants = "No model is substituted. Select inheritance to clear an explicit model."
+	}
+	f.show("core-model", "Model configuration  /  "+label(a.field, "Common model"), source, variants, "")
 	first := max(0, min(a.cursor-3, len(a.options)-7))
 	for i := first; i < min(first+7, len(a.options)); i++ {
 		inherited := "Host default"
@@ -126,6 +186,9 @@ func (f *setupFlow) modelOptions() {
 
 func (f *setupFlow) corePreview(remove, manage bool) {
 	a := f.agents
+	if a.review == nil {
+		return
+	}
 	p, err := a.review(a.cfg, remove)
 	if err != nil {
 		f.coreError("Core plan unavailable", err)
@@ -136,11 +199,14 @@ func (f *setupFlow) corePreview(remove, manage bool) {
 		switch {
 		case p.verified:
 			state = "All required managed files verified."
-		case p.managed || p.present:
+		case p.managed || p.present || (a.selectProject != nil && p.conflict != ""):
 			state = "Partial or conflicting Core installation."
 		}
 		f.show("manage", "Manage installation  /  Adam-AI Core", "Project: "+p.workspace, state,
-			"Host loading is a separate check.", "Memory: "+a.memory, "t: Native tool diagnostics (passive)")
+			"Host loading is a separate check.")
+		if a.selectProject == nil {
+			f.lines = append(f.lines, "Memory: "+a.memory, "t: Native tool diagnostics (passive)")
+		}
 		if p.conflict != "" {
 			f.lines = append(f.lines, "Conflict: "+p.conflict)
 		}
@@ -164,15 +230,32 @@ func (f *setupFlow) corePlan(p setupPlan, remove, confirm bool) {
 		screen = "confirm"
 		title += "  /  Human approval"
 	}
+	private := "Private: Analyst and Reviewer. Only the approved recipient is loaded."
+	memory := "Memory: " + a.memory + ". No new MCP server."
+	skills := "Skills: Engagement Intake, Evidence Handling, Hypothesis Handling, Finding Review."
+	access := "No tools or free delegation. Unmanaged resources and host default are preserved."
+	if a.selectProject != nil {
+		private = "Internal roles are not installed or dispatched."
+		skills = "Core skills: Engagement Intake, Scope Handling, Evidence Handling, Hypothesis Handling, Finding Review."
+		access = "Tools: native skill (five Core IDs only); inert document proposals only. No delegation."
+		memory = "Engram references: " + a.referenceStatus() + " for future confirmations only."
+		if remove {
+			memory = "Engram reference access stops. Stored references stay in place."
+			access = "Removal grants no tools or delegation."
+		}
+	}
 	f.show(screen, title, "Adam-AI Core  /  OpenCode", "Project: "+p.workspace,
 		action+" project definitions, routing preferences and ownership records.",
 		"Shared project: Adam-Orchestrator is the only Adam agent.",
-		"Private: Analyst and Reviewer. Only the approved recipient is loaded.",
-		"Skills: Engagement Intake, Evidence Handling, Hypothesis Handling, Finding Review.",
-		"Memory: "+a.memory+". No new MCP server.",
+		private,
+		skills,
+		memory,
 		"No external connections, model calls or transfers. No usage charge.",
-		"No tools or free delegation. Unmanaged resources and host default are preserved.",
-		"Backup and rollback apply to owned installation data only.")
+		access)
+	if a.selectProject != nil {
+		f.lines = append(f.lines, "Unmanaged resources and host default are preserved.")
+	}
+	f.lines = append(f.lines, "Backup and rollback apply to owned installation data only.")
 	if !remove {
 		f.lines = append(f.lines, p.migrations...)
 		f.lines = append(f.lines, "Common model: "+label(a.cfg.Common, "Host default"))
@@ -204,13 +287,43 @@ func (f *setupFlow) coreKey(key string) bool {
 		return false
 	}
 	switch f.screen {
+	case "core-host":
+		if key != "select" {
+			return false
+		}
+		path, err := a.selectProject()
+		if err != nil {
+			f.coreError("Project destination unavailable", err)
+		} else {
+			a.workspace = path
+			f.show("core-destination", "Adam-AI Core", "Select installation destination",
+				"Project: "+path, "To choose a different project, run Adam from that directory.",
+				"No global configuration will be changed.")
+		}
 	case "core-destination":
 		if key != "select" {
 			return false
 		}
+		if a.selectProject != nil {
+			f.readCore(a.manageProject)
+			if a.manageProject || f.screen == "result" {
+				return true
+			}
+		}
 		f.coreHome()
 	case "core-start":
 		switch key {
+		case "e":
+			if a.selectProject == nil {
+				return false
+			}
+			a.references = !a.references
+			f.coreHome()
+		case "c":
+			if a.importCatalog == nil {
+				return false
+			}
+			f.catalogPrompt("")
 		case "m":
 			f.picker("")
 		case "p":
@@ -220,6 +333,11 @@ func (f *setupFlow) coreKey(key string) bool {
 		default:
 			return false
 		}
+	case "core-catalog":
+		if key != "back" {
+			return false
+		}
+		f.coreHome()
 	case "core-phases":
 		n := len(routing.Phases())
 		switch key {
@@ -273,7 +391,7 @@ func (f *setupFlow) coreKey(key string) bool {
 	case "manage", "verify", "result":
 		switch key {
 		case "t":
-			if f.screen != "manage" {
+			if f.screen != "manage" || a.selectProject != nil {
 				return false
 			}
 			f.show("verify", native.Diagnostics()...)
@@ -286,6 +404,9 @@ func (f *setupFlow) coreKey(key string) bool {
 		case "v":
 			f.corePreview(true, true)
 		case "h":
+			if a.selectProject != nil {
+				return false
+			}
 			if a.probe == nil {
 				f.coreError("Native check unavailable", errors.New("No private host verifier."))
 				break
@@ -328,4 +449,28 @@ func (f *setupFlow) coreKey(key string) bool {
 		return false
 	}
 	return true
+}
+
+func (f *setupFlow) catalogPrompt(problem string) {
+	f.show("core-catalog", "Import OpenCode V2 model metadata",
+		"Paste the JSON response from OpenCode's project-scoped GET /api/model (up to 1 MiB).",
+		"Use a trusted local V2 client in the selected project; see the Adam Project Configurator README.",
+		"Adam does not launch a client, contact a service, or verify the source.",
+		"Paste model metadata only. No configuration, tokens or other credentials.")
+	if problem != "" {
+		f.lines = append(f.lines, problem)
+	}
+}
+
+func (f *setupFlow) pasteCatalog(content string) {
+	if f.screen != "core-catalog" {
+		return
+	}
+	refs, err := f.agents.importCatalog(content)
+	if err != nil {
+		f.catalogPrompt(err.Error())
+		return
+	}
+	f.agents.imported = refs
+	f.coreHome()
 }

@@ -1,4 +1,4 @@
-// Package evidencestore handles manually imported artifacts in an isolated Linux lab.
+// Package evidencestore handles manually imported artifacts on Linux.
 package evidencestore
 
 import (
@@ -35,6 +35,7 @@ var errSourceChanged = errors.New("source changed; review a new preview before i
 type Store struct {
 	lab, root string
 	syncFile  func(string, *os.File) error
+	project   *projectAdapter
 }
 
 // Preview describes a proposed import without writing to the artifact store.
@@ -74,14 +75,23 @@ func (s *Store) Preview(engagementID, source string, decl core.EvidenceDeclarati
 	if !validDeclaration(decl) {
 		return Preview{}, errors.New("declare a kind and provenance; all declaration fields must be printable and at most 1024 bytes")
 	}
+	if s.project != nil && (engagementID != s.project.engagement || source != ProjectInventoryFile) {
+		return Preview{}, errNotProjectInventory
+	}
 	in, err := s.openSource(source)
 	if err != nil {
 		return Preview{}, fmt.Errorf("open workspace artifact: %w", err)
 	}
 	defer in.close()
+	if s.project != nil && in.stamp.size != int64(len(InventoryFixtureText)) {
+		return Preview{}, errNotProjectInventory
+	}
 	hash, err := in.digest(io.Discard)
 	if err != nil {
 		return Preview{}, fmt.Errorf("read workspace artifact: %w", err)
+	}
+	if s.project != nil && hash != projectInventoryHash {
+		return Preview{}, errNotProjectInventory
 	}
 	if err := s.checkSource(source, in.stamp); err != nil {
 		return Preview{}, err
@@ -104,6 +114,11 @@ func (s *Store) Import(p Preview) (core.Evidence, error) {
 	r := p.review
 	if r == nil || r.store != s || p.Source != r.source || p.Evidence != r.evidence {
 		return core.Evidence{}, errors.New("missing or altered evidence preview; review a new preview")
+	}
+	if s.project != nil {
+		if err := s.checkProjectPublication(); err != nil {
+			return core.Evidence{}, err
+		}
 	}
 	in, err := s.openSource(r.source)
 	if err != nil || in.stamp != r.stamp {
@@ -136,7 +151,15 @@ func (s *Store) Import(p Preview) (core.Evidence, error) {
 		return s.writeMetadata(stage, e)
 	}
 	published, err := s.publishDirectory(parent, e.ID, "record", []string{artifactName, metadataName}, populate,
-		func() error { return s.checkSource(r.source, r.stamp) })
+		func() error {
+			if err := s.checkSource(r.source, r.stamp); err != nil {
+				return err
+			}
+			if s.project != nil {
+				return s.checkProjectPublication()
+			}
+			return nil
+		})
 	if err == nil {
 		return e, nil
 	}
@@ -177,6 +200,9 @@ func (s *Store) List(engagementID string) ([]string, error) {
 }
 
 func (s *Store) artifactPath(engagementID, id string) string {
+	if s.project != nil {
+		return filepath.Join(s.project.dest.Path(), id, artifactName)
+	}
 	return filepath.Join(s.root, engagementID, id, artifactName)
 }
 

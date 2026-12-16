@@ -79,6 +79,9 @@ func (s *Store) engagementDir(id string, create bool) (*os.File, error) {
 	if !core.ValidID(id) {
 		return nil, errors.New("invalid engagement ID")
 	}
+	if s.project != nil {
+		return s.projectEngagementDir(id, create)
+	}
 	d, err := s.openLab()
 	if err != nil {
 		return nil, err

@@ -19,6 +19,24 @@ var reviewerBody string
 //go:embed agents/adam-orchestrator.md
 var orchestratorBody string
 
+// Project-only operator instructions. Do not install a workspace-wide rule.
+//
+//go:embed project_core/AGENTS.md
+var projectInstructions string
+
+// Previous, already-installed instructions. Used only to verify ownership
+// during update or removal, never as a fallback for loading a skill.
+//
+//go:embed legacy/project-core-t5.md
+var previousProjectInstructions string
+
+// These exact documentary IDs are both dependencies and the only native
+// skill exceptions. Never derive permissions from the discovered host catalog.
+var projectSkillIDs = [...]string{core.EngagementIntakeID, core.ScopeHandlingID, core.EvidenceHandlingID, core.HypothesisID, core.FindingReviewID}
+
+//go:embed skills/adam-scope-handling/SKILL.md
+var scopeHandling string
+
 //go:embed skills/adam-evidence-handling/SKILL.md
 var evidenceHandling string
 
@@ -33,6 +51,8 @@ type resource struct {
 	id, path, name, description, body string
 	agent                             core.AgentSpec
 	localConfig, privateRole          bool
+	documentProposal, documentBinding bool
+	contextualSkills                  bool
 }
 
 func publicAgentPath(id string) string { return ".opencode/agents/" + id + ".md" }
@@ -143,10 +163,18 @@ func (r resource) content(model string) string {
 	if r.agent.ID == "" {
 		return r.body
 	}
-	// Only the catalog's no-tool roles can render a native definition.
-	// Neither the optional model nor a body can add a runtime permission.
+	// Only project Core adds exceptions to the baseline deny-all.
 	frontmatter := "---\ndescription: " + strconv.Quote(r.description) + "\nmode: " + r.nativeMode() + "\n" +
-		"permissions: [{\"action\":\"*\",\"resource\":\"*\",\"effect\":\"deny\"}]\n"
+		`permissions: [{"action":"*","resource":"*","effect":"deny"}`
+	if r.documentProposal {
+		frontmatter += `,{"action":"adam_propose_document","resource":"proposal","effect":"allow"}`
+		if r.contextualSkills {
+			for _, id := range projectSkillIDs {
+				frontmatter += `,{"action":"skill","resource":` + strconv.Quote(id) + `,"effect":"allow"}`
+			}
+		}
+	}
+	frontmatter += "]\n"
 	if model != "" {
 		frontmatter += "model: " + strconv.Quote(model) + "\n"
 	}
@@ -154,6 +182,15 @@ func (r resource) content(model string) string {
 		r.agent.Context + "\n\n" + r.agent.Evidence + "\n\n" + r.agent.Memory + "\n\n"
 	if !r.agent.Primary {
 		body += "Skills asociadas: " + strings.Join(r.agent.Skills, ", ") + ". Sigue el procedimiento incluido; no cargues skills ni uses herramientas.\n\n"
+	}
+	if r.documentProposal {
+		body += "For a requested synthetic document association, use `adam_propose_document` with no arguments. " +
+			"Only the operator can select or approve in the local OpenCode dialog. The proposal grants no access or authority and does not confirm an association.\n\n"
+		limit := "Do not run any other tool, load skills,"
+		if r.contextualSkills {
+			limit = "Apart from loading a permitted Core skill or making the inert document proposal, do not run tools,"
+		}
+		return frontmatter + body + strings.Replace(r.body, "Do not run tools, load skills,", limit, 1)
 	}
 	return frontmatter + body + r.body
 }

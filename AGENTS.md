@@ -11,6 +11,22 @@ Implementar localmente no autoriza crear ramas, commits, push, pull requests,
 merges, releases ni publicaciones. Cada operación requiere autorización
 explícita e independiente del propietario. Las skills no otorgan esa autorización.
 
+## Adam-Orchestrator en un proyecto instalado
+
+Este archivo orienta a quien mantiene el configurador. Para cambiar lo que
+recibe **Adam-Orchestrator** en un proyecto normal, consulta el
+[contrato del agente](cmd/adam-ai/intake/project_core/AGENTS.md). El plan de
+Core lo incorpora a `.opencode/agents/adam-orchestrator.md`; no copia estas
+instrucciones sobre el `AGENTS.md` del operador ni cambia `default_agent`.
+
+Las [cinco Core Skills](cmd/adam-ai/intake/skills/) describen cómo redactar un
+engagement, interpretar su alcance, citar evidencia, distinguir hipótesis y
+revisar un posible hallazgo. Son procedimientos documentales, no agentes ni
+permisos. Para evaluar una respuesta, usa los
+[casos sintéticos y sus criterios](cmd/adam-ai/README.md#check-the-operators-answer).
+No confundas la entrega del contrato al modelo con la calidad de su respuesta.
+El laboratorio de U7 conserva su conjunto histórico de cuatro skills.
+
 ## Gentle AI™ — Agent Skills Index (referencia upstream)
 
 When working on this project, load the relevant skill(s) BEFORE writing any code.

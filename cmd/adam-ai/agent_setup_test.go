@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -63,5 +64,50 @@ func TestU7CoreApprovalDoesNotRunModelOrApplyStaleSelection(t *testing.T) {
 				t.Fatal(m.setup.lines)
 			}
 		})
+	}
+}
+
+func TestProjectConflictWordingPreservesLab(t *testing.T) {
+	const conflict = "unrecognized ownership record"
+	review := func(routing.Preferences, bool) (setupPlan, error) {
+		return setupPlan{kind: "core", workspace: "/tmp/lab/workspace", conflict: conflict}, nil
+	}
+	for _, tt := range []struct {
+		name, want    string
+		selectProject func() (string, error)
+	}{
+		{name: "lab", want: "No managed Core installation."},
+		{name: "product", want: "Partial or conflicting Core installation.", selectProject: func() (string, error) { return "/tmp/project", nil }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := setupFlow{agents: &agentSetup{memory: "m", review: review, selectProject: tt.selectProject}}
+			f.corePreview(true, true)
+			if f.screen != "manage" || !slices.Contains(f.lines, tt.want) ||
+				!slices.Contains(f.lines, "Conflict: "+conflict) || f.plan.actionable() {
+				t.Fatalf("unexpected manage screen: %q %q", f.screen, f.lines)
+			}
+		})
+	}
+}
+
+func TestCorePlanDisclosesProjectSkillAccess(t *testing.T) {
+	for _, project := range []bool{false, true} {
+		f := setupFlow{agents: &agentSetup{}}
+		if project {
+			f.agents.selectProject = func() (string, error) { return "/workspace", nil }
+		}
+		for _, remove := range []bool{false, true} {
+			for _, confirm := range []bool{false, true} {
+				f.corePlan(setupPlan{workspace: "/workspace"}, remove, confirm)
+				text := strings.Join(f.lines, "\n")
+				if strings.Contains(text, "Scope Handling") != project ||
+					strings.Contains(text, "No tools or free delegation.") == project ||
+					(project && !remove && (!strings.Contains(text, "skill (five Core IDs only)") ||
+						!strings.Contains(text, "document proposals only"))) ||
+					(project && remove && !strings.Contains(text, "Removal grants no tools")) {
+					t.Fatalf("incorrect disclosure (project=%t remove=%t confirm=%t):\n%s", project, remove, confirm, text)
+				}
+			}
+		}
 	}
 }

@@ -46,6 +46,15 @@ var contexts = [...]string{
 
 func (m menu) context(o observation, w int) string {
 	info := []string{title.Render("02 / CONTEXT"), "", text.Bold(true).Render(m.names()[m.cursor]), text.Width(w).Render(m.contextText()), ""}
+	if m.setup.review == nil {
+		switch m.cursor {
+		case 0:
+			info = append(info, text.Render("Project configuration / OpenCode"))
+		case 2:
+			info = append(info, text.Render("Architecture: "+o.platform.Arch), text.Render("Distribution: "+o.platform.Distribution), text.Render(o.clientStatus()))
+		}
+		return strings.Join(info, "\n")
+	}
 	switch m.cursor {
 	case 0, 3:
 		info = append(info, warning.Render("Planned / not verified"), text.Render(fmt.Sprintf("Core: %d components", len(o.core))))
@@ -117,7 +126,7 @@ func (m menu) detailRows(o observation, w, h int) ([]string, int) {
 		room = h - 9
 	}
 	var rows []string
-	lines := o.details(m.page)
+	lines := m.detailContent(o)
 	for i, line := range lines {
 		s := text
 		switch {
@@ -155,8 +164,11 @@ func (m menu) view(o observation, w, h int) string {
 		return m.setupView(w, h)
 	}
 	rich := richView(w, h)
-	label := "PREVIEW"
-	largeLabel := "READ-ONLY PREVIEW"
+	label := "CONFIGURATOR"
+	largeLabel := "ECOSYSTEM CONFIGURATOR"
+	if w < 23 {
+		label = "SETUP"
+	}
 	if m.setup.review != nil {
 		label = "TEST LAB"
 		largeLabel = "LOCAL TEST LAB"

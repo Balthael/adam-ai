@@ -78,19 +78,19 @@ func testTerminal(t *testing.T, tracer, binary, home, path string) {
 			}
 			first := readUntil(tc.want)
 			if tc.arg == "" {
-				if !strings.Contains(first, "ADAM-AI") || !strings.Contains(first, "PREVIEW") {
+				if !strings.Contains(first, "ADAM-AI") || !strings.Contains(first, "CONFIGURATOR") {
 					t.Fatal(first)
 				}
 				if tc.name == "wide" {
-					for _, want := range []string{"Agentic Pentesting Environment Configurator", "Scope-first", "Evidence-first", "Human-controlled", "Environment check", "AI clients", "Security profiles", "About", "Quit"} {
+					for _, want := range []string{"Agentic Pentesting Environment Configurator", "Scope-first", "Evidence-first", "Human-controlled", "Configure ecosystem", "Manage installation", "Advanced diagnostics", "About", "Quit"} {
 						if !strings.Contains(first, want) {
 							t.Errorf("missing %q on main screen: %q", want, first)
 						}
 					}
 					send("\r")
-					readUntil("Core setup preview")
+					readUntil("Host: OpenCode")
 					send("b")
-					readUntil("Start setup")
+					readUntil("Configure ecosystem")
 					// A function key's parameter is not a numeric selection.
 					send("\x1b[2~\x1bOB")
 					readUntil("> 2")
@@ -99,22 +99,22 @@ func testTerminal(t *testing.T, tracer, binary, home, path string) {
 					send("\x1b[B")
 					readUntil("> 2")
 					send("\r")
-					readUntil("Architecture:")
+					readUntil("owned")
 					send("\x1b")
-					readUntil("Start setup")
-					send("4")
-					readUntil("Evidence Review")
+					readUntil("Configure ecosystem")
+					send("3")
+					readUntil("Architecture:")
 					send("b")
-					readUntil("Start setup")
-					send("5")
+					readUntil("Configure ecosystem")
+					send("4")
 					readUntil("Gentle AI v5.0.0")
 					send("b")
-					readUntil("> 5. About") // Tea redraws changed cells, not a full text frame.
+					readUntil("> 4. About") // Tea redraws changed cells, not a full text frame.
 					if err := unix.IoctlSetWinsize(sfd, unix.TIOCSWINSZ, &unix.Winsize{Row: 12, Col: 32}); err != nil {
 						t.Fatal(err)
 					}
 					resized := readUntil("j/k Enter b q")
-					if !strings.Contains(ansi.Strip(resized), "PREVIEW") {
+					if !strings.Contains(ansi.Strip(resized), "CONFIGURATOR") {
 						t.Fatalf("no compact frame after resize: %q", resized)
 					}
 				}
@@ -125,9 +125,9 @@ func testTerminal(t *testing.T, tracer, binary, home, path string) {
 				}
 				readUntil(want)
 				send("b")
-				readUntil("Start setup")
+				readUntil("Configure ecosystem")
 				if tc.found {
-					send("6")
+					send("5")
 				} else {
 					send("\x03")
 				}

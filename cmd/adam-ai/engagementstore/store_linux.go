@@ -1,4 +1,4 @@
-// Package engagementstore publishes immutable engagement snapshots in a private Linux lab.
+// Package engagementstore publishes immutable engagement snapshots on Linux.
 package engagementstore
 
 import (
@@ -19,14 +19,20 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-type Store struct{ lab, home, dir string }
+type Store struct {
+	lab, home, dir string
+	project        *projectAdapter
+}
 type envelope struct {
 	Schema int
 	Record core.Engagement
 }
 type Summary = core.Summary
 
-const limit = 1 << 20
+const (
+	limit          = 1 << 20
+	directoryFlags = unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC | unix.O_RDONLY
+)
 
 func New(lab, home, workspace, xdg string) (Store, error) {
 	if xdg == "" {
@@ -35,7 +41,7 @@ func New(lab, home, workspace, xdg string) (Store, error) {
 	if !strings.HasPrefix(lab, "/tmp/") || lab != filepath.Clean(lab) || home != lab+"/home" || workspace != lab+"/workspace" || xdg != filepath.Clean(xdg) || !strings.HasPrefix(xdg, home+"/") || strings.IndexFunc(xdg, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
 		return Store{}, errors.New("engagements require an isolated lab HOME, workspace and XDG state directory")
 	}
-	return Store{lab, home, xdg + "/adam-ai/engagements"}, nil
+	return Store{lab: lab, home: home, dir: xdg + "/adam-ai/engagements"}, nil
 }
 
 // Walk from / using directory descriptors. Only missing descendants of HOME
@@ -44,7 +50,7 @@ func (s Store) directory(create bool) (*os.File, error) {
 	if s.dir == "" {
 		return nil, errors.New("no engagement store configured")
 	}
-	flags := unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC | unix.O_RDONLY
+	flags := directoryFlags
 	fd, err := unix.Open("/", flags, 0)
 	if err != nil {
 		return nil, err
@@ -54,7 +60,7 @@ func (s Store) directory(create bool) (*os.File, error) {
 		path += "/" + part
 		next, e := unix.Openat(fd, part, flags, 0)
 		if errors.Is(e, unix.ENOENT) && create && strings.HasPrefix(path, s.home+"/") {
-			if e = publishPrivateDirectory(fd, part, flags); e == nil {
+			if e = publishPrivateDirectory(fd, part, flags, false); e == nil {
 				next, e = unix.Openat(fd, part, flags, 0)
 			} else {
 				e = fmt.Errorf("create %s: %w", path, e)
@@ -79,7 +85,7 @@ func (s Store) directory(create bool) (*os.File, error) {
 
 // Prepare under a fresh exclusive name: another creator may win the final
 // name. Never chmod that winner, or leave a masked mode at the final name.
-func publishPrivateDirectory(parent int, name string, flags int) (err error) {
+func publishPrivateDirectory(parent int, name string, flags int, exclusive bool) (err error) {
 	tmp := ".pending-dir-" + rand.Text()
 	if err = unix.Mkdirat(parent, tmp, 0700); err != nil {
 		return err
@@ -111,7 +117,7 @@ func publishPrivateDirectory(parent int, name string, flags int) (err error) {
 		return err
 	}
 	if err = unix.Renameat2(parent, tmp, parent, name, unix.RENAME_NOREPLACE); err != nil {
-		if errors.Is(err, unix.EEXIST) {
+		if !exclusive && errors.Is(err, unix.EEXIST) {
 			return nil
 		}
 		return err
@@ -138,11 +144,12 @@ func (s Store) Create(e core.Engagement) (err error) {
 	if !validWireTimes(data, &times) {
 		return errors.New("record contains an unrepresentable timestamp")
 	}
-	dir, err := s.directory(true)
+	dir, check, cleanup, err := s.createDirectory()
 	if err != nil {
 		return err
 	}
 	defer dir.Close()
+	defer cleanup()
 	d := int(dir.Fd())
 	tmp := ".pending-" + rand.Text()
 	fd, err := unix.Openat(d, tmp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
@@ -178,6 +185,9 @@ func (s Store) Create(e core.Engagement) (err error) {
 	}
 	if closeErr != nil {
 		return closeErr
+	}
+	if err = check(); err != nil {
+		return err
 	}
 	if err = unix.Renameat2(d, tmp, d, e.ID+".json", unix.RENAME_NOREPLACE); err != nil {
 		return fmt.Errorf("could not publish new engagement without replacement: %w", err)
@@ -215,6 +225,11 @@ func readRecord(dir *os.File, id string) (core.Engagement, error) {
 	if err != nil {
 		return empty, err
 	}
+	return decodeRecord(b, id)
+}
+
+func decodeRecord(b []byte, id string) (core.Engagement, error) {
+	var empty core.Engagement
 	var env envelope
 	if len(b) > limit || !validWireTimes(b, nil) || json.Unmarshal(b, &env) != nil || env.Schema != 1 || env.Record.ID != id || env.Record.Validate() != nil {
 		return empty, errors.New("invalid or incomplete engagement record")
@@ -255,6 +270,13 @@ func validWireTimes(b []byte, expected *[6]time.Time) bool {
 func (s Store) Get(id string) (core.Engagement, error) {
 	if !core.ValidID(id) {
 		return core.Engagement{}, errors.New("invalid engagement ID")
+	}
+	if s.project != nil {
+		record, observed, err := s.ObserveProject(id)
+		if observed != nil {
+			observed.Close()
+		}
+		return record, err
 	}
 	d, err := s.directory(false)
 	if err != nil {

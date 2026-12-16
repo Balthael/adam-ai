@@ -62,6 +62,9 @@ func (s Site) executeCore(p CorePlan) error {
 			}
 			selected := s
 			selected.resource, selected.model, selected.config = part.resource, part.model, p.config
+			if part.resource.documentBinding {
+				selected.config = CoreConfig{Document: part.document}
+			}
 			prior := publicRecords[part.resource.id]
 			if part.migrating {
 				prior = part.managed
@@ -100,8 +103,8 @@ func (s Site) executeCore(p CorePlan) error {
 	return cleanupDirectories(paths, dirs, owned)
 }
 
-func backupCoreFile(path string, want node) ([]byte, error) {
-	n, data, err := inspect(path, false, true)
+func backupCoreFile(path string, want node, dirs map[string]node) ([]byte, error) {
+	n, data, err := inspectPlanned(path, true, dirs)
 	if err != nil {
 		return nil, err
 	}
@@ -117,11 +120,11 @@ func (s Site) coreWithdrawal(p Plan, dirs map[string]node) (operation, operation
 	var fileBytes, receiptBytes []byte
 	backup := operation{"back up " + p.resource.id, func() error {
 		var err error
-		fileBytes, err = backupCoreFile(file, fileNode)
+		fileBytes, err = backupCoreFile(file, fileNode, dirs)
 		if err != nil {
 			return err
 		}
-		receiptBytes, err = backupCoreFile(receipt, receiptNode)
+		receiptBytes, err = backupCoreFile(receipt, receiptNode, dirs)
 		return err
 	}, nil}
 

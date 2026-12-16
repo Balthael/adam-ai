@@ -5,6 +5,7 @@ const (
 	AnalystID          = "adam-analyst"
 	ReviewerID         = "adam-reviewer"
 	EngagementIntakeID = "adam-engagement-intake"
+	ScopeHandlingID    = "adam-scope-handling"
 	EvidenceHandlingID = "adam-evidence-handling"
 	HypothesisID       = "adam-hypothesis-handling"
 	FindingReviewID    = "adam-finding-review"

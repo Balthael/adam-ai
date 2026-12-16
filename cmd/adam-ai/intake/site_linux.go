@@ -1,4 +1,4 @@
-// Package intake manages embedded project resources in an explicitly opted-in Linux lab.
+// Package intake manages embedded project resources on Linux.
 package intake
 
 import (
@@ -27,6 +27,8 @@ var skill string
 
 type Site struct {
 	lab, home, workspace, state string
+	documentData, documentKey   string
+	project                     bool
 	writeBytes                  func(string, *os.File, []byte) error
 	beforeCoreWithdraw          func(string) error
 	resource                    resource
@@ -54,7 +56,7 @@ func engagementIntake() resource {
 	return resource{id: id, name: "Engagement Intake", path: rel, body: skill}
 }
 func (s Site) target() string {
-	if s.resource.localConfig || s.resource.privateRole {
+	if s.resource.localConfig || s.resource.privateRole || s.resource.documentBinding {
 		return s.state + "/" + s.resource.path
 	}
 	return s.workspace + "/" + s.resource.path
@@ -93,6 +95,7 @@ type node struct {
 	Mode  uint32
 	Ctime unix.Timespec
 	Hash  string
+	owner uint32 // only for directory snapshots; not a receipt file field
 }
 
 func (n node) exists() bool { return n.Mode != 0 }
@@ -107,8 +110,12 @@ func inspect(path string, directory, read bool) (node, []byte, error) {
 		return node{}, nil, err
 	}
 	defer unix.Close(fd)
+	return inspectAt(fd, path, directory, read)
+}
+
+func inspectAt(fd int, path string, directory, read bool) (node, []byte, error) {
 	var st unix.Stat_t
-	err = unix.Fstatat(fd, filepath.Base(path), &st, unix.AT_SYMLINK_NOFOLLOW)
+	err := unix.Fstatat(fd, filepath.Base(path), &st, unix.AT_SYMLINK_NOFOLLOW)
 	if errors.Is(err, unix.ENOENT) {
 		return node{}, nil, nil
 	}
@@ -123,7 +130,7 @@ func inspect(path string, directory, read bool) (node, []byte, error) {
 		if st.Mode&unix.S_IFMT != unix.S_IFDIR {
 			return n, nil, fmt.Errorf("not a directory: %s", path)
 		}
-		return n, nil, nil
+		return directoryNode(st), nil, nil
 	}
 	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 {
 		return n, nil, fmt.Errorf("expected a regular single-link file: %s", path)
@@ -157,8 +164,9 @@ type record struct {
 	Host, Component, Workspace, Path, Version, Hash, Prior, Verification string
 	File                                                                 node
 	Directories                                                          map[string]identity
-	Model                                                                string      `json:",omitempty"`
-	Config                                                               *CoreConfig `json:",omitempty"`
+	Parents                                                              map[string]identity `json:",omitempty"`
+	Model                                                                string              `json:",omitempty"`
+	Config                                                               *CoreConfig         `json:",omitempty"`
 }
 
 var errUnrecognizedReceipt = errors.New("unrecognized ownership record; nothing may be changed")
@@ -167,10 +175,17 @@ func (s Site) recordedContent(r record) (string, bool) {
 	if !s.resource.validModel(r.Model) {
 		return "", false
 	}
+	if s.resource.documentBinding {
+		if r.Config == nil || r.Config.Document == nil || r.Config.Common != "" || len(r.Config.Overrides) != 0 ||
+			!s.validDocumentBinding(*r.Config.Document) {
+			return "", false
+		}
+		return r.Config.Document.content(), true
+	}
 	if !s.resource.localConfig {
 		return s.resource.content(r.Model), r.Config == nil
 	}
-	if r.Config == nil {
+	if r.Config == nil || r.Config.Document != nil {
 		return "", false
 	}
 	b, err := r.Config.document()
@@ -185,6 +200,7 @@ type Plan struct {
 	dirs               []string
 	nodes              map[string]node
 	managed            *record
+	document           *DocumentBinding
 	withdrawal         bool
 	migrating          bool
 	preferenceMismatch bool
@@ -201,6 +217,9 @@ func directoryChain(base, leaf string) []string {
 }
 
 func (s Site) directories() []string {
+	if s.project {
+		return s.projectDirectories()
+	}
 	dirs := []string{s.lab, s.workspace, s.home}
 	if !s.resource.localConfig && !s.resource.privateRole {
 		dirs = append(dirs, directoryChain(s.workspace, filepath.Dir(s.target()))...)
@@ -208,7 +227,7 @@ func (s Site) directories() []string {
 	return append(dirs, directoryChain(s.home, s.state)...)
 }
 func (s Site) Preview(remove bool) (Plan, error) {
-	// Site must come from NewSite; avoid deriving paths from an empty root.
+	// Site must come from a constructor; avoid deriving paths from an empty root.
 	if s.workspace == "" {
 		return Plan{}, errors.New("requires a private lab under /tmp with an isolated home and workspace")
 	}
@@ -216,6 +235,14 @@ func (s Site) Preview(remove bool) (Plan, error) {
 		resource: s.resource, model: s.model, content: s.resource.content(s.model),
 		dirs: s.directories(), nodes: map[string]node{}}
 	for i, d := range p.dirs {
+		if s.project {
+			n, err := s.inspectProjectDirectory(d, p.nodes)
+			if err != nil {
+				return p, err
+			}
+			p.nodes[d] = n
+			continue
+		}
 		n, _, err := inspect(d, true, false)
 		if err != nil {
 			return p, err
@@ -228,7 +255,7 @@ func (s Site) Preview(remove bool) (Plan, error) {
 			return p, errors.New("Adam state directory is not private")
 		}
 	}
-	sn, b, err := inspect(s.receipt(), false, true)
+	sn, b, err := inspectPlanned(s.receipt(), true, p.nodes)
 	if err != nil {
 		return p, err
 	}
@@ -246,7 +273,11 @@ func (s Site) Preview(remove bool) (Plan, error) {
 			r.File.Hash != r.Hash || !r.File.exists() {
 			return p, errUnrecognizedReceipt
 		}
-		if s.resource.privateRole {
+		if !reflect.DeepEqual(r.Parents, s.receiptParents(p.nodes)) {
+			p.Conflict, p.Status = "recorded parent changed; preserved", "Ownership not verified"
+			return p, nil
+		}
+		if s.resource.privateRole && !s.project {
 			// A migrated role can retain directory ownership from the same
 			// public path so a later removal still cleans up empty Adam dirs.
 			// Fresh private installs neither create nor claim these directories.
@@ -261,7 +292,7 @@ func (s Site) Preview(remove bool) (Plan, error) {
 			}
 		}
 		for dir := range r.Directories {
-			if !slices.Contains(p.dirs[3:], dir) {
+			if !s.scheduledDirectory(p, dir) {
 				return p, errors.New("ownership record names a foreign directory")
 			}
 		}
@@ -271,7 +302,7 @@ func (s Site) Preview(remove bool) (Plan, error) {
 			p.content = expected
 		}
 	}
-	n, _, err := inspect(s.target(), false, p.managed != nil)
+	n, _, err := inspectPlanned(s.target(), p.managed != nil, p.nodes)
 	if err != nil {
 		return p, err
 	}
@@ -296,15 +327,28 @@ func (s Site) Preview(remove bool) (Plan, error) {
 			p.preferenceMismatch = true
 			p.Conflict = "model differs; review removal before installing"
 		}
-		if !remove && s.resource.localConfig && p.managed.Hash != managedownership.Hash([]byte(p.content)) {
+		if !remove && s.resource.localConfig && !s.resource.documentBinding && p.managed.Hash != managedownership.Hash([]byte(p.content)) {
 			p.preferenceMismatch = true
 			p.Conflict = "Core preferences differ; review removal before installing"
 		}
 	}
 	// Never clear a withdrawal from a previous incomplete operation.
-	for _, path := range append(slices.Clone(p.dirs[3:]), s.target(), s.receipt()) {
+	var holdPaths []string
+	for _, path := range p.dirs {
+		if s.scheduledDirectory(p, path) {
+			holdPaths = append(holdPaths, path)
+		}
+	}
+	for _, path := range append(holdPaths, s.target(), s.receipt()) {
 		var st unix.Stat_t
-		fd, e := dirFD(filepath.Dir(path))
+		if s.project && !p.nodes[filepath.Dir(path)].exists() {
+			continue
+		}
+		open := func() (int, error) { return dirFD(filepath.Dir(path)) }
+		if s.project {
+			open = func() (int, error) { return parentFD(path, p.nodes) }
+		}
+		fd, e := open()
 		if errors.Is(e, unix.ENOENT) {
 			continue
 		}
@@ -323,6 +367,13 @@ func (s Site) Preview(remove bool) (Plan, error) {
 		}
 	}
 	return p, nil
+}
+
+func (s Site) scheduledDirectory(p Plan, path string) bool {
+	if s.project {
+		return slices.Contains(p.dirs, path) && s.claimableDirectory(path)
+	}
+	return slices.Contains(p.dirs[3:], path)
 }
 
 // Changes reports whether there are actual, conflict-free mutations to approve.

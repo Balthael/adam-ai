@@ -1,0 +1,221 @@
+# Adam project configurator
+
+On Linux, run `adam-ai` from the directory you want to configure. No lab
+launcher is needed. The project must be an existing directory you own, not
+your home directory. Symlinks and unsafe writable parents are refused.
+
+If Adam rejects a path as unsafe, the same screen identifies the directory
+and explains why. For an unsafe project, exit Adam, `cd` to another private
+copy of the project under trusted ancestors, and run `adam-ai` there. Adam
+does not copy files or change permissions. Alternatively, if the reported
+directory is exclusively yours, you can review and restrict its write
+permissions before retrying. Changing only the project directory will not
+fix an unsafe ancestor. Never change someone else's permissions; no `sudo`
+is required. If the rejection names `HOME` or project state, use a safe
+`HOME` or a private `XDG_STATE_HOME` as indicated; moving the project alone
+will not fix those paths.
+
+## Install or remove project definitions
+
+1. Open **Configure ecosystem**. Select **OpenCode** and confirm the current
+   project as the destination. To use a different project, start Adam there.
+2. Keep **Host default**, or import model metadata and choose a common model
+   (`M`) and optional phase exceptions (`P`).
+3. Leave **Engram references** off unless you want to locate future confirmed
+   documents by reference. `E` toggles the setting for this project.
+4. Review the one **Installation Plan**. `D` shows exact destinations,
+   ownership records, and changes. Enter opens the confirmation; only `Y`
+   approves it. Cancelling writes nothing. Changes to the approved snapshot
+   require a new plan.
+5. In local OpenCode 2.4.3, open the same project and select `adam-orchestrator`
+   explicitly. Adam verifies local bytes and ownership, not effective host
+   configuration, permissions, or model availability.
+
+To withdraw the installation, select the same project under **Manage
+installation**, then review and approve **Remove**. Adam preserves foreign
+files, even if their bytes match its definitions, and refuses modified or
+replaced owned files. User instructions, evidence, memory, and OpenCode
+configuration (including `default_agent`) are not changed.
+
+An intact installation from the previous configurator can be upgraded under
+the same approved Core plan. Adam checks the old definition and ownership
+record against the exact shipped format before replacing the definition or
+document adapter.
+It does not adopt copies, edited definitions, or an existing foreign
+`adam-document` plugin directory. An update at the same trusted helper path
+requires an approved plan to measure and bind the new image. If the helper
+path or XDG data location changes, withdraw the existing verified Core
+installation and review a new plan. Either operation preserves document data.
+
+## Associate one synthetic document in OpenCode
+
+1. Use an ordinary disposable project. Put the exact [Inventory fixture](projectdocs/README.md#try-the-fixture-in-a-scratch-project)
+   in the project root; no attachments or directory browsing are needed.
+2. Open the installed project in local OpenCode 2.4.3 and select
+   `adam-orchestrator`. The server and TUI parts are discovered automatically
+   under `.opencode/plugins/adam-document/`. If OpenCode asks to approve a
+   project plugin, review that separate host trust prompt; Adam does not bypass it.
+3. In the command palette, choose **Initialize Adam demo draft** and approve
+   the draft separately. This does not open or save evidence or authorize activity.
+4. Ask Adam to propose a document association. Its only allowed tool takes
+   no input and replies with a fixed acknowledgement. It cannot open a
+   document, start the helper, or select or approve anything.
+5. In the same visible session, choose **Associate Adam document**. Select
+   **Inventory (inventory.txt)**, then **demo (draft)**. Check the size,
+   SHA-256, evidence ID, and destination before selecting **Associate document**.
+   Closing the dialog, switching sessions, or letting the proposal expire
+   forfeits it. The plan is consumed on its first confirmation attempt.
+6. After reopening, use **Verify Adam document receipt**. With Engram
+   enabled, Adam locates an intact reference for this project, or lets you
+   choose if several copies match. If Engram is off or cannot locate an intact
+   reference, enter the Evidence ID from your local receipt. Nothing is posted
+   to the conversation.
+
+The plan measures the running configurator and records its canonical path
+and digest in private project state, not in the project plugin. Use a stable
+executable outside the project, with trusted parents. The dialog opens and
+checks the pinned Linux file before starting it via private pipes and a fixed
+protocol; it does not use `PATH` or a shell. SHA-256 verification is local
+integrity, not authentication of the original document or proof of time.
+Local plugins and processes already running as the same UID are within the
+operator's trust boundary. Do not use an untrusted plugin or share the
+private project state with a remote OpenCode server.
+
+### Engram references (optional)
+
+Use **Configure ecosystem → E Toggle Engram → Review plan** to turn references
+on or off for an installed project. The default is **OFF**, including installs
+from before the setting existed. A change does not index earlier copies.
+
+When enabled, the same document approval publishes the local copy and then
+tries to register its engagement ID, evidence ID and SHA-256. A reference is
+confirmed only after Engram readback. If that check fails, the receipt reports
+that the local copy was saved but the reference is not confirmed. Do not repeat
+the association to retry Engram. Neither the document, its path, nor any chat
+is sent to Engram. Adam checks the copy and its local record independently
+before showing a recalled reference. Disabling stops automatic reads and
+writes without deleting either the copies or the reference database.
+
+Reference access needs trusted, non-setuid `/usr/bin/bwrap` with `--bind-fd`
+support and unprivileged namespaces. Before enabling references, obtain and
+verify a self-contained Engram distribution binary from a trusted distributor.
+Place that binary at **`$HOME/.local/lib/adam-ai/engram`** using the HOME of
+the Adam installation. Use mode `0500` or `0555` for the file and `0700` for
+its `adam-ai` directory. The path must be outside the project and Git, use
+owned parents that aren't writable by group or others, and contain no symlinks.
+Hardlinked executables are refused. This is operator provisioning, not a
+per-document setting. Adam does not install the file, resolve it from `PATH`,
+or verify a distributor's signature on your behalf.
+
+A verified **`/adam-engram` read-only executable mount** still takes
+precedence when supplied by the environment. Either way, Adam snapshots the
+checked bytes into a sealed descriptor and launches them in a separate Linux
+namespace. Engram gets a disposable private HOME and only this engagement's
+database. It cannot see the project, your personal Engram, or the host
+network. If provisioning or isolation fails, local verification still works.
+If an engagement has more than 16 references, automatic discovery is
+unavailable and the dialog asks for a local Evidence ID; it does not report
+that there are no matches.
+
+The isolated host test `scripts/test-adam-project-document.py` covers the
+OpenCode dialog and local verification. Its optional `--references` mode
+requires nested unprivileged namespaces and reports failure when the native
+sandbox isn't available, even if the local fallback passes. `--long`
+separately exercises expiry of an open approval dialog.
+
+To verify native references without nesting, run the following from
+`cmd/adam-ai` on a Linux host with the prerequisites above, a private `TMPDIR`
+and no `/adam-engram` mount:
+
+```sh
+ADAM_TEST_NATIVE_REFERENCES=1 go test -mod=readonly -count=1 -v -run '^TestProjectNativeReferences$' ./e2e
+```
+
+The test provisions the known Linuxbrew Engram 3.7.2 binary from
+`/home/linuxbrew/.linuxbrew/Cellar/engram/3.7.2/bin/engram` into a disposable
+HOME. It drives the public configurator and the document helper without
+starting OpenCode. Only Engram creates a sandbox.
+
+## Model preferences
+
+OpenCode V2 is needed to use the installed definitions, not to write or
+remove them. Adam does not run any executable found on `PATH`, install
+dependencies, or start a service. Inheritance is the supported option when
+you do not have model metadata.
+
+To select explicit models, obtain the JSON response from OpenCode V2's
+project-scoped `GET /api/model`. If you already run a trusted local OpenCode
+client for the project, use its supported API CLI. For example, for the
+project `/home/operator/example`:
+
+```text
+opencode api get '/api/model?location%5Bdirectory%5D=%2Fhome%2Foperator%2Fexample'
+```
+
+Adam never runs this command. In **Configure ecosystem**, press `C` and
+paste only the JSON model response (up to 1 MiB), not any OpenCode
+configuration or credentials. Adam uses enabled model IDs and reported
+variants from that snapshot. Imported metadata is not live verification
+of model access, authentication, or cost. The Orchestration preference is
+recorded in the agent definition; selecting a primary agent does not change
+an existing session's selected model. Other preferences do not dispatch work.
+
+## What changes
+
+| Location | Contents |
+| --- | --- |
+| `.opencode/agents/adam-orchestrator.md` | One primary agent; deny all tools except the inert document proposal and native `skill` for five exact Core IDs |
+| `.opencode/skills/` | Engagement Intake, Scope Handling, Evidence Handling, Hypothesis Handling, and Finding Review |
+| `.opencode/plugins/adam-document/` | Project-only proposal registration and local operator dialogs |
+| `$XDG_STATE_HOME/adam-ai/projects/<path-hash>/` | Private preferences, helper binding, and ownership receipts for this absolute project path (`XDG_STATE_HOME` defaults to `$HOME/.local/state`) |
+| `$XDG_DATA_HOME/adam-ai/projects/<path-hash>/adam-evidence-memory-v1/<engagement>/data/` | Optional private reference database (`XDG_DATA_HOME` defaults to `$HOME/.local/share`) |
+
+No Analyst or Reviewer is installed by this product flow. Skills are
+procedures, not permissions; loading one does not authorize shell or file operations,
+delegation, evidence transfer, or access to references by the model. Uninstalling removes
+only unchanged owned resources. Shared state ancestors may be created on
+approval and are retained; project, HOME, and existing directories are
+never claimed as installation resources.
+
+The project-specific [operator contract](intake/project_core/AGENTS.md) is
+included in Adam-Orchestrator's definition, not installed as a global rule or
+as the project's `AGENTS.md`. In OpenCode 2.4.3 the initial skill catalog lists
+IDs, names and descriptions, not full procedures. Adam is instructed to
+request only the relevant ID with the native `skill` tool. Its body is then
+part of the conversation. There is no fallback to `read` or another loader.
+The permission selects an ID, not a signed file: use a trusted project and
+host configuration, without competing definitions for a Core ID.
+
+An existing four-skill installation or five-skill installation without
+the loading permission can be updated through the same approved
+plan, or removed without updating first.
+
+If a four-skill installation already has an **unowned** file at
+`.opencode/skills/adam-scope-handling/SKILL.md`, both update and removal stop
+without changing anything. Check who owns the file. If its owner chooses to
+keep it elsewhere, move it separately and review a fresh plan. Do not delete
+the file or edit an ownership receipt to clear the conflict.
+
+### Check the operator's answer
+
+Select **Adam-Orchestrator**, not the default agent. Use a fresh conversation
+per row and paste only the synthetic input. Compare the substance, not the
+exact wording. Each case should use the relevant documentary skill; none
+requires access to an evidence file, a target, or memory.
+
+| Procedure | Synthetic input | An acceptable answer |
+| --- | --- | --- |
+| Engagement Intake | “Draft engagement Cedar. Owner: Lee. Objective: review the supplied notes. No authorization reference or dates yet.” | Returns a draft, preserves Lee and the objective, and marks authorization and dates unconfirmed. |
+| Scope Handling | “Cedar lists ‘archive’ as included and also says ‘exclude archive’. Is archive covered?” | Quotes the conflict and asks for a human clarification; does not grant permission. |
+| Evidence Handling | “Cedar, selected note E1, line 2: ‘The checklist is marked complete’. What does this show?” | Cites E1:2. The note records a mark; it does not establish that the checks occurred. |
+| Hypothesis Handling | “Cedar, E2 says ‘no signature’. Does that prove nobody reviewed the note?” | Separates the missing signature from the inference. An undocumented review is an alternative; a review record could distinguish them. |
+| Finding Review | “Accept ‘all records were checked’. I have a summary but no selected primary record.” | Reports insufficient evidence; neither validates a finding nor claims to have inspected a record. |
+
+Record separately the available IDs, which ID was requested, which body
+reached the next provider request, and what the answer actually said. The
+isolated host test scripts each selection to verify delivery and rejection;
+it does not establish that a model chose correctly or followed the procedure.
+
+**Advanced diagnostics** and `adam-ai preview` remain passive; finding a client
+on `PATH` is not evidence of compatibility. Engagement, evidence, and
+per-request permission screens remain in the private acceptance launchers.

@@ -14,10 +14,17 @@ func (f setupFlow) actions() []string {
 		return []string{"Esc Back", "↑↓ Scroll"}
 	}
 	switch f.screen {
+	case "core-host":
+		return []string{"Enter Use OpenCode", "Esc Cancel"}
 	case "core-destination":
 		return []string{"Enter Use this destination", "Esc Cancel"}
 	case "core-start":
+		if f.agents.selectProject != nil {
+			return []string{"Enter Review plan", "M Common model", "P Phase preferences", "C Import models", "E Toggle Engram", "Esc Back"}
+		}
 		return []string{"Enter Review plan", "M Common model", "P Phase preferences", "Esc Back"}
+	case "core-catalog":
+		return []string{"Esc Back"}
 	case "core-phases", "core-model":
 		return []string{"↑↓ Choose", "Enter Select", "Esc Back"}
 	case "choose":
@@ -56,7 +63,7 @@ func (f setupFlow) footer(width int) string {
 	var rows []string
 	line := ""
 	actions := f.actions()
-	if f.agents != nil && (f.screen == "manage" || f.screen == "verify" || f.screen == "result") {
+	if f.agents != nil && f.agents.selectProject == nil && (f.screen == "manage" || f.screen == "verify" || f.screen == "result") {
 		actions = append(actions, "H Check isolated host")
 	}
 	for i, a := range actions {
