@@ -49,6 +49,13 @@ func projectSetup(cwd func() (string, error), home, state string) *agentSetup {
 // project destination. Both scopes retain the same plan approval boundary.
 func ecosystemSetup(cwd func() (string, error), home, config, state string) *agentSetup {
 	a := projectSetup(cwd, home, state)
+	a.openMCP = func() (*mcpPanel, error) {
+		dir, err := cwd()
+		if err != nil {
+			return nil, err
+		}
+		return inspectMCP(dir, home, state)
+	}
 	a.selectUser = func() (string, error) {
 		site, err := intake.NewUserSite(home, config, state)
 		if err != nil {

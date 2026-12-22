@@ -2,19 +2,19 @@
 
 Instala **Adam-Orchestrator** una vez para tu usuario y selecciónalo desde distintos proyectos de OpenCode. Sus skills interpretan evidencia HTTP ya aportada; no escanean objetivos, conectan Burp ni comparten datos entre proyectos.
 
-## Instalación · v0.1.2-preview
+## Instalación · v0.1.3-preview
 
-Para instalar o actualizar desde la [prerelease pública](https://github.com/Balthael/adam-ai/releases/tag/v0.1.2-preview), usa el instalador de ese mismo tag:
+Para instalar o actualizar cuando se publique la [prerelease](https://github.com/Balthael/adam-ai/releases/tag/v0.1.3-preview), usa el instalador de ese mismo tag:
 
 ```sh
-git clone --branch v0.1.2-preview --depth 1 https://github.com/Balthael/adam-ai.git adam-ai-v0.1.2-preview
-cd adam-ai-v0.1.2-preview && ./install.sh
+git clone --branch v0.1.3-preview --depth 1 https://github.com/Balthael/adam-ai.git adam-ai-v0.1.3-preview
+cd adam-ai-v0.1.3-preview && ./install.sh
 ```
 
 Si ya tienes el paquete, puedes usar ese mismo instalador sin red:
 
 ```sh
-./install.sh --local /ruta/al/adam-ai-v0.1.2-preview-linux-amd64.tar.gz
+./install.sh --local /ruta/al/adam-ai-v0.1.3-preview-linux-amd64.tar.gz
 ```
 
 **Linux amd64:** Bash, GNU tar, gzip, coreutils y `flock`. Para clonar necesitas Git; la descarga pública usa `curl` anónimo, sin `gh`. Para una release privada, `./install.sh --private` pide permiso antes de usar una sesión existente de GitHub CLI. No hay cambio automático a credenciales si falla la descarga pública. Las tres vías verifican las mismas huellas del paquete y del ejecutable, e instalan solo `~/.local/bin/adam-ai`. No necesitas Go ni `sudo`.
@@ -28,6 +28,8 @@ adam-ai
 ```
 
 ## Activa Core una vez
+
+Los [MCP por proyecto](docs/releases/v0.1.3-preview.md) tienen su propio plan en **Configure ecosystem → T**. No es necesario reinstalar Core ni cambiar su modelo.
 
 Necesitas OpenCode V2 (comprobado con **2.4.3**). No cambies tu agente predeterminado.
 

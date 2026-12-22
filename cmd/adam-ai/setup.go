@@ -16,6 +16,7 @@ type setupPlan struct {
 func (p setupPlan) actionable() bool { return p.apply != nil && p.conflict == "" }
 
 type setupFlow struct {
+	mcp      *mcpPanel
 	agents   *agentSetup
 	review   func(remove bool) (setupPlan, error)
 	screen   string

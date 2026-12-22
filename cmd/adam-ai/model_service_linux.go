@@ -32,6 +32,12 @@ type serviceRegistration struct {
 }
 
 func activeCatalog(home, state string) func(context.Context, string) ([]string, error) {
+	return activeServiceRead(home, state, false)
+}
+
+// Both inventory readers use the same authenticated local service. Neither
+// starts OpenCode, connects an MCP or dispatches a tool.
+func activeServiceRead(home, state string, mcpStatus bool) func(context.Context, string) ([]string, error) {
 	return func(ctx context.Context, project string) ([]string, error) {
 		root := state
 		if root == "" {
@@ -103,8 +109,31 @@ func activeCatalog(home, state string) func(context.Context, string) ([]string, 
 			return nil, errCatalog
 		}
 		path := "/api/model"
+		if mcpStatus {
+			path = "/api/mcp"
+		}
 		if project != "" {
 			path += "?" + url.Values{"location[directory]": {project}}.Encode()
+		}
+		if mcpStatus {
+			var result struct {
+				Location struct{ Directory string }
+				Data     []struct {
+					Name   string
+					Status struct{ Status string }
+				}
+			}
+			if project == "" || get(path, &result, maxCatalogBytes) != nil || result.Location.Directory != project || result.Data == nil {
+				return nil, errCatalog
+			}
+			var refs []string
+			for _, row := range result.Data {
+				switch row.Status.Status {
+				case "connected", "disabled", "failed", "pending", "needs_auth":
+					refs = append(refs, row.Name+"="+row.Status.Status)
+				}
+			}
+			return refs, nil
 		}
 		// A newly loaded location can return an empty snapshot before its
 		// plugins settle. Retry only genuinely empty snapshots, not errors.

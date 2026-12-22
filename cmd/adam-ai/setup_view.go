@@ -15,7 +15,18 @@ func (f setupFlow) actions() []string {
 	}
 	switch f.screen {
 	case "core-host":
+		if f.agents != nil && f.agents.openMCP != nil && !f.agents.manageProject {
+			return []string{"Enter Use OpenCode", "T Project MCP integrations", "Esc Cancel"}
+		}
 		return []string{"Enter Use OpenCode", "Esc Cancel"}
+	case "mcp-list":
+		return []string{"↑↓ Choose", "Space Toggle", "Enter Review plan", "V Check host status", "Esc Back"}
+	case "mcp-plan":
+		return []string{"Y Install selected", "Esc Cancel"}
+	case "mcp-busy":
+		return nil
+	case "mcp-result":
+		return []string{"Enter Finish", "↑↓ Scroll"}
 	case "core-scope":
 		return []string{"Enter Global (current user)", "P Project (advanced)", "Esc Cancel"}
 	case "core-destination":
@@ -168,7 +179,7 @@ func (m menu) setupView(w, h int) string {
 		}
 	}
 	start := min(m.scroll, max(0, len(rows)-room))
-	if m.activePicker() {
+	if m.activePicker() || m.setup.screen == "mcp-list" {
 		for i, row := range rows {
 			if strings.Contains(row, "> ") {
 				start = max(0, i-room+1)

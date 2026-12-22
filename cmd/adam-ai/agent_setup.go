@@ -12,6 +12,7 @@ import (
 )
 
 type agentSetup struct {
+	openMCP           func() (*mcpPanel, error)
 	workspace, memory string
 	read              func() (routing.Preferences, error)
 	review            func(routing.Preferences, bool) (setupPlan, error)
@@ -348,8 +349,21 @@ func (f *setupFlow) coreKey(key string) bool {
 	if a == nil || f.expanded {
 		return false
 	}
+	if f.mcpKey(key) {
+		return true
+	}
 	switch f.screen {
 	case "core-host":
+		if key == "t" && !a.manageProject && a.openMCP != nil {
+			p, err := a.openMCP()
+			if err != nil {
+				f.coreError("Project integrations unavailable", err)
+				return true
+			}
+			f.mcp = p
+			f.mcpList()
+			return true
+		}
 		if key != "select" {
 			return false
 		}

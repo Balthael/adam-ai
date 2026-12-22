@@ -246,3 +246,10 @@ it does not establish that a model chose correctly or followed the procedure.
 **Advanced diagnostics** and `adam-ai preview` remain passive; finding a client
 on `PATH` is not evidence of compatibility. Engagement, evidence, and
 per-request permission screens remain in the private acceptance launchers.
+## Project MCP integrations
+
+From the project directory, open **Configure ecosystem → T Project MCP integrations**. All five items are initially selected. **Space** toggles an item, **Enter** reviews the plan, and **Y** installs the selected components. Unchecking an item does not uninstall it. This screen is separate from global Core, model preferences and skills.
+
+Adam verifies pinned public archives before extraction and does not run package scripts. **V** requests project status from an already running local OpenCode service; it does not start one. Native `mcp.servers` entries use `disabled: true` and scoped tool-deny policies. Connecting a server does not grant permission to call its tools.
+
+See the [release notes](../../docs/releases/v0.1.3-preview.md) for integration states, dependencies and limitations.

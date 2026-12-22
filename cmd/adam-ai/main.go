@@ -34,7 +34,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case len(args) == 1 && args[0] == "--help":
 		report = help
 	case len(args) == 1 && args[0] == "--version":
-		report = "Adam-AI v0.1.2-preview\n"
+		report = "Adam-AI v0.1.3-preview\n"
 	case len(args) == 1 && args[0] == "--document-helper":
 		return runDocumentHelper(os.Stdin, stdout, stderr)
 	case len(args) == 3 && args[0] == "--burp-cookie-evidence":

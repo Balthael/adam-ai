@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"strings"
+	"time"
 	"unicode"
 
 	"charm.land/bubbles/v2/key"
@@ -36,6 +37,11 @@ type catalogResult struct {
 	err     error
 }
 
+type mcpResult struct {
+	panel *mcpPanel
+	lines []string
+}
+
 func (m *menu) activePicker() bool {
 	return m.setup.screen == "core-model" && m.setup.agents != nil && m.setup.agents.discover != nil
 }
@@ -55,6 +61,10 @@ func (m *menu) searchModels(text string) {
 
 func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case mcpResult:
+		if m.setup.screen == "mcp-busy" && v.panel == m.setup.mcp {
+			m.setup.show("mcp-result", v.lines...)
+		}
 	case catalogResult:
 		if !m.activePicker() || m.setup.agents.request != v.request {
 			return m, nil // a cancelled or superseded picker
@@ -135,6 +145,15 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.setup.agents.cancelCatalog()
 			}
 			return m, tea.Quit
+		}
+	}
+	if p := m.setup.mcp; m.setup.screen == "mcp-busy" && p != nil && p.work != nil {
+		run := p.work
+		p.work = nil
+		return m, func() tea.Msg {
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+			defer cancel()
+			return mcpResult{p, run(ctx)}
 		}
 	}
 	if m.activePicker() {
