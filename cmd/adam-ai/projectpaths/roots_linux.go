@@ -19,6 +19,17 @@ const DirectoryFlags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix
 var ErrUnsafe = errors.New("unsafe project or storage directory")
 var ErrChanged = errors.New("project or storage tree changed")
 
+type unsafeDirectory struct {
+	path        string
+	owner, mode uint32
+}
+
+func (d *unsafeDirectory) Error() string {
+	return fmt.Sprintf("%s: %s (owner %d, mode %04o)", ErrUnsafe, d.path, d.owner, d.mode)
+}
+
+func (*unsafeDirectory) Unwrap() error { return ErrUnsafe }
+
 // Roots binds the canonical project and HOME until Close. It never discovers
 // ambient configuration. The caller serializes use and closes it last.
 type Roots struct {
@@ -303,7 +314,7 @@ func (t *Tree) add(path string, file *os.File, crossedHome bool) (err error) {
 		(crossedHome && st.Uid != t.dirs[0].id.owner) ||
 		(st.Mode&0022 != 0 && !sticky) ||
 		(t.p.privateFrom != "" && within(path, t.p.privateFrom) && st.Mode&07777 != 0700) {
-		return fmt.Errorf("%w: %s (owner %d, mode %04o)", ErrUnsafe, path, st.Uid, st.Mode&07777)
+		return &unsafeDirectory{path, st.Uid, st.Mode & 07777}
 	}
 	if t.p.outsideGit {
 		if err := outsideGit(file); err != nil {

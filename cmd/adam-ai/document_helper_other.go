@@ -8,6 +8,11 @@ import (
 	"os"
 )
 
+func checkMCPWorkspace(_, stderr io.Writer) int {
+	fmt.Fprintln(stderr, "MCP workspace checks require Linux.")
+	return 1
+}
+
 func runUserMCP(_ string, stderr io.Writer) int {
 	fmt.Fprintln(stderr, "User MCP requires Linux.")
 	return 1

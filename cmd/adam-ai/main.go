@@ -17,6 +17,7 @@ const help = `Adam-AI · Configurador del ecosistema
 Uso: adam-ai [preview]
      adam-ai --burp-cookie-evidence ID NOMBRE_COOKIE < respuesta.http
      adam-ai --user-mcp engram|codegraph|playwright
+     adam-ai --check-mcp-workspace
      adam-ai --help
      adam-ai --version
 
@@ -26,6 +27,8 @@ y busca OpenCode en PATH; no ejecuta el cliente ni instala componentes.
 La opción de evidencia lee una respuesta HTTP/1.x guardada y devuelve un único
 campo Set-Cookie con sus valores ocultos. No abre Burp ni realiza peticiones.
 OpenCode usa --user-mcp solo al conectar explícitamente un servidor local.
+--check-mcp-workspace revisa el directorio actual sin iniciar servicios. Solo en
+una terminal ofrece corregir la raíz 0775 de un proyecto personal bajo HOME con padres seguros.
 `
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
@@ -36,7 +39,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case len(args) == 1 && args[0] == "--help":
 		report = help
 	case len(args) == 1 && args[0] == "--version":
-		report = "Adam-AI v0.1.4-preview\n"
+		report = "Adam-AI v0.1.4-preview.1\n"
+	case len(args) == 1 && args[0] == "--check-mcp-workspace":
+		return checkMCPWorkspace(stdout, stderr)
 	case len(args) == 2 && args[0] == "--user-mcp":
 		return runUserMCP(args[1], stderr)
 	case len(args) == 1 && args[0] == "--document-helper":

@@ -16,6 +16,7 @@ type mcpPanel struct {
 	global    bool
 	directory string
 	rows      []mcpRow
+	aliases   []string
 	cursor    int
 	apply     func(context.Context) []string
 	check     func(context.Context) []string
@@ -54,6 +55,10 @@ func (f *setupFlow) mcpList() {
 			cursor = "> "
 		}
 		f.lines = append(f.lines, cursor+mark+" "+integrationNames[i]+" — "+row.state)
+	}
+	if len(p.aliases) != 0 {
+		f.lines = append(f.lines, "Native registration IDs in inspected settings (names do not verify the vendor):")
+		f.lines = append(f.lines, p.aliases...)
 	}
 }
 

@@ -2,13 +2,14 @@
 # Install the Adam-AI executable only. Core is a separate, interactive approval.
 set -euo pipefail
 umask 077
-version=v0.1.4-preview
+version=v0.1.4-preview.1
 asset="adam-ai-${version}-linux-amd64.tar.gz"
 repository=github.com/Balthael/adam-ai
 # Trust anchors belong to this checkout, not to the download or a mutable "latest" URL.
-archive_sha=611f24889aeac52fa5d05ea293ae3d70ca44ada123dbd64c7792b32ce69ee20c
-binary_sha=af8bd61608f76e5e4ac5cdb17a7cd769f0ea9df93cb736e274dea8fc9fce8671
+archive_sha=5ac0f02cd61478fec591ad35647264b510711b4b2db1122a3f05ad9e564a44c4
+binary_sha=b79b4dccb5d1e203dcc4f3faf5392bf2a37fa8834db2ca30e95b7ab5bd0c4c2d
 previous_v013_1_sha=24ce0ce392207d9c3ef6fb91e944e98ea256fa7c4d610d25d693fce479aaaba7
+previous_v014_sha=af8bd61608f76e5e4ac5cdb17a7cd769f0ea9df93cb736e274dea8fc9fce8671
 previous_v013_sha=7932bff009af888446ccfd11814c6068aaf861cba819e94c31271343b6d5d48e
 previous_v012_sha=f3bff11c12a0af5ca4532e10240c1378f9e8fa1859d0866c4c33dc3c71505a97
 previous_v011_sha=3779d88925a6bec09d9204e6e3f0446eabf903457e85b3cc4faeb030f3550cab
@@ -87,7 +88,7 @@ if [[ -e $target || -L $target ]]; then
         else
             action=Actualizado
         fi ;;
-        "$previous_mvp_sha"|"$previous_preview_sha"|"$previous_v011_sha"|"$previous_v012_sha"|"$previous_v013_sha"|"$previous_v013_1_sha") action=Actualizado ;;
+        "$previous_mvp_sha"|"$previous_preview_sha"|"$previous_v011_sha"|"$previous_v012_sha"|"$previous_v013_sha"|"$previous_v013_1_sha"|"$previous_v014_sha") action=Actualizado ;;
         *) fail "Ejecutable anterior no reconocido; se conserva $target. Revisa su procedencia antes de moverlo." ;;
     esac
 fi
@@ -105,6 +106,9 @@ if [[ $action != 'Ya instalado' ]]; then
     ready=
 fi
 printf '%s: Adam-AI %s en %s\n' "$action" "$version" "$target"
+if ! (cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && "$target" --check-mcp-workspace); then
+    printf '%s\n' 'El ejecutable está instalado; este directorio no está listo para MCP. Desde un clon personal, ejecuta ~/.local/bin/adam-ai --check-mcp-workspace en una terminal.' >&2
+fi
 case ":${PATH:-}:" in
     *":$bin:"*) if [[ $(command -v adam-ai || :) != "$target" ]]; then
         printf 'Otro adam-ai tiene prioridad en PATH. Usa %s o antepón ~/.local/bin a PATH.\n' "$target"

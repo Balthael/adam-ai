@@ -62,6 +62,10 @@ func userEntry(i int, exe string) localMCP {
 // Preserve every existing registration (including a user's edits to Adam's
 // defaults). Never append or change a policy for a foreign registration.
 func (snap userSettings) registrations() (map[string]any, error) {
+	return snap.registrationIndex(nil)
+}
+
+func (snap userSettings) registrationIndex(aliases aliasInventory) (map[string]any, error) {
 	found := map[string]any{}
 	for _, file := range snap {
 		if file.ino == 0 {
@@ -81,6 +85,9 @@ func (snap userSettings) registrations() (map[string]any, error) {
 		}
 		for k, v := range m {
 			found[k] = v
+			if aliases != nil && k != "servers" {
+				aliases.observe(k, v, true)
+			}
 		}
 		if raw, ok = m["servers"]; ok {
 			servers, ok := raw.(map[string]any)
@@ -89,6 +96,9 @@ func (snap userSettings) registrations() (map[string]any, error) {
 			}
 			for k, v := range servers {
 				found[k] = v
+				if aliases != nil {
+					aliases.observe(k, v, false)
+				}
 			}
 		}
 	}

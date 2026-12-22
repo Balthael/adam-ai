@@ -4,8 +4,8 @@
 
 | Check | What the operator can establish without connecting Adam |
 | --- | --- |
-| Installation | Record Burp Suite's edition and version if already installed. Check its Extensions list for PortSwigger's **MCP Server** and record its version if shown. A launcher in `PATH` is not proof of an installed extension. If Burp is absent, mark the connection pending and continue with Core. |
-| Configuration | Keep the existing OpenCode settings. This option neither registers an MCP client entry nor inspects or changes registrations made by others. |
+| Installation | Record Burp Suite's edition and version. PortSwigger documents both [built-in Burp MCP](https://portswigger.net/burp/documentation/desktop/tools/burp-mcp) for Professional and a separate BApp extension. A missing extension JAR says nothing about the built-in server. Neither an installation nor an alias proves a connection. |
+| Configuration | The MCP panel lists native registration names in the inspected user or project settings. It does not expose URLs, tokens or commands, register Burp, or change someone else's settings. **V** requests states from an already running OpenCode service; it does not connect servers. |
 | Activation | An extension JAR on disk is not a running server. **Do not load it just to prepare:** loading runs extension code, and its server setting defaults to enabled. If it was already loaded, record the displayed **Enabled** state without changing it. |
 | Effective access | An enabled server does not by itself grant Adam-Orchestrator access. This option requests no permissions and changes no Scope decision. A Burp approval for history access is not a guarantee of project isolation, redaction or read-only agent access. |
 

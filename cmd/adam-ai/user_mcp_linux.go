@@ -39,11 +39,12 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 	if e != nil && !os.IsNotExist(e) {
 		return nil, e
 	}
-	found, e := snap.registrations()
+	aliases := aliasInventory{}
+	found, e := snap.registrationIndex(aliases)
 	if e != nil {
 		return nil, e
 	}
-	p := &mcpPanel{global: true, directory: cfg.Path()}
+	p := &mcpPanel{global: true, directory: cfg.Path(), aliases: aliases.lines()}
 	for i := range integrationNames {
 		status := "Not installed in user tool storage"
 		switch {

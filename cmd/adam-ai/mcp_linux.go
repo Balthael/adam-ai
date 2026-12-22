@@ -72,7 +72,7 @@ func burpInventory(home string) string {
 	}
 	fd, err := unix.Openat2(unix.AT_FDCWD, f, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_NONBLOCK | unix.O_CLOEXEC, Resolve: unix.RESOLVE_NO_SYMLINKS})
 	if errors.Is(err, os.ErrNotExist) {
-		return "Not installed at the inspected path (optional)"
+		return "Not installed at the inspected BApp path; built-in Burp MCP not checked"
 	}
 	if err != nil {
 		return "Pending verification: JAR unavailable"
@@ -131,6 +131,10 @@ func readMCPFile(dir, name string) ([]byte, error) {
 // Match only exact server IDs in this project's two native settings layers.
 // Read at most four bounded files; never search a parent or a user profile.
 func existingMCP(root *os.File) (map[string]map[string]any, error) {
+	return projectRegistrations(root, nil)
+}
+
+func projectRegistrations(root *os.File, aliases aliasInventory) (map[string]map[string]any, error) {
 	found := map[string]map[string]any{}
 	dirs := []string{fmt.Sprintf("/proc/self/fd/%d", root.Fd())}
 	fd, err := unix.Openat(int(root.Fd()), ".opencode", projectpaths.DirectoryFlags, 0)
@@ -158,12 +162,18 @@ func existingMCP(root *os.File) (map[string]map[string]any, error) {
 			}
 			mcp, _ := doc["mcp"].(map[string]any)
 			native, _ := mcp["servers"].(map[string]any)
-			for name := range mcp {
+			for name, raw := range mcp {
+				if aliases != nil && name != "servers" {
+					aliases.observe(name, raw, true)
+				}
 				if strings.HasPrefix(name, "adam_") {
 					found[name] = nil
 				}
 			}
 			for name, raw := range native {
+				if aliases != nil {
+					aliases.observe(name, raw, false)
+				}
 				if strings.HasPrefix(name, "adam_") {
 					entry, _ := raw.(map[string]any)
 					found[name] = entry
@@ -237,12 +247,18 @@ func inspectMCPWith(dir, home, state string, fetch fetchArchive) (*mcpPanel, err
 		return nil, err
 	}
 	reviewed, err := w.Stat()
-	configured, settingsErr := existingMCP(w)
+	aliases := aliasInventory{}
+	configured, settingsErr := projectRegistrations(w, aliases)
 	w.Close()
 	if err != nil {
 		return nil, err
 	}
 	p := &mcpPanel{directory: dir}
+	if settingsErr == nil {
+		p.aliases = aliases.lines()
+	} else {
+		p.aliases = []string{"Registration inventory unavailable: local settings unreadable or ambiguous."}
+	}
 	for i := range integrationNames {
 		label := "Not installed in this project's tool store"
 		switch {
@@ -406,19 +422,29 @@ func inspectMCPWith(dir, home, state string, fetch fetchArchive) (*mcpPanel, err
 
 func checkMCPStatus(ctx context.Context, home, state, dir string, id func(int) string) []string {
 	out := []string{"OpenCode status  /  " + dir}
+	if err := projectpaths.ReviewWorkspace(dir, home, os.Getenv("XDG_DATA_HOME"), state, nil); err != nil {
+		out = append(out, "Workspace not ready for Adam MCP: "+err.Error(), "From that directory run adam-ai --check-mcp-workspace.")
+	}
 	statuses, err := activeServiceRead(home, state, true)(ctx, dir)
 	if err != nil {
 		return append(out, "Connection not verified. No OpenCode service was started.")
 	}
+	labels := map[string]string{"connected": "Connected", "disabled": "Configured / Disabled", "pending": "Configured / Pending", "failed": "Configured / Connection failed", "needs_auth": "Configured / Authentication required"}
+	reported := aliasInventory{}
+	for _, pair := range statuses {
+		name, status, ok := strings.Cut(pair, "=")
+		if ok && safeAlias(name) && labels[status] != "" {
+			reported[name] = labels[status]
+		}
+	}
 	for i := range 3 {
 		status := "Not reported by host"
-		for _, v := range statuses {
-			n, s, ok := strings.Cut(v, "=")
-			if ok && n == id(i) {
-				status = map[string]string{"connected": "Connected", "disabled": "Configured / Disabled", "pending": "Configured / Pending", "failed": "Configured / Connection failed", "needs_auth": "Configured / Authentication required"}[s]
-			}
+		if label, ok := reported[id(i)]; ok {
+			status = label
+			delete(reported, id(i))
 		}
 		out = append(out, integrationNames[i]+": "+status)
 	}
-	return append(out, "Burp: passive inventory only. Interactsh: pending. No tool was called.")
+	out = append(out, reported.lines()...)
+	return append(out, "Host states are not tool grants or proof of vendor identity. No tool was called.")
 }

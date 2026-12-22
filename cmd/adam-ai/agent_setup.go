@@ -463,7 +463,7 @@ func (f *setupFlow) coreKey(key string) bool {
 			}
 			f.show("burp-preparation", "Burp Suite MCP  /  Preparation guide",
 				"Pending: Adam does not install or connect this optional integration. Core needs no Burp installation.",
-				"Installation: PortSwigger's extension runs inside Burp Suite. Its build requires java and jar on PATH.",
+				"Installation: Burp Professional also ships a built-in MCP. A missing BApp JAR does not rule it out.",
 				"Activation: loading the extension can start the server (Enabled defaults to true). Leave it unloaded for preparation.",
 				"OpenCode: this guide does not register a server or edit existing settings.",
 				"Agent permissions: no grant or Scope change. Approving history access does not restrict it to one redacted field.",

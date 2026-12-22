@@ -38,6 +38,9 @@ func runUserMCP(id string, stderr io.Writer) int {
 	}
 	if e != nil {
 		fmt.Fprintln(stderr, "User MCP not started:", e)
+		if errors.Is(e, projectpaths.ErrUnsafe) {
+			fmt.Fprintln(stderr, "Check the project before connecting: adam-ai --check-mcp-workspace")
+		}
 		return 1
 	}
 	return 0
