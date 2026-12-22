@@ -13,6 +13,7 @@ type mcpRow struct {
 }
 
 type mcpPanel struct {
+	global    bool
 	directory string
 	rows      []mcpRow
 	cursor    int
@@ -21,10 +22,28 @@ type mcpPanel struct {
 	work      func(context.Context) []string
 }
 
+func (p *mcpPanel) selectedNames() []string {
+	var out []string
+	for i, r := range p.rows {
+		if r.selected {
+			out = append(out, integrationNames[i])
+		}
+	}
+	return out
+}
+
+func (f *setupFlow) hasUserMCP() bool {
+	return f.agents != nil && f.agents.userScope && !f.remove && f.mcp != nil && f.mcp.global && len(f.mcp.selectedNames()) != 0 && f.plan.conflict == ""
+}
+
 func (f *setupFlow) mcpList() {
 	p := f.mcp
 	f.show("mcp-list", "Project MCP integrations", "Project: "+p.directory,
 		"Selection is not a connection or permission. Space toggles the focused item.")
+	if p.global {
+		f.lines[0] = "User MCP integrations"
+		f.lines[1] = "User: " + p.directory
+	}
 	for i, row := range p.rows {
 		mark := "[ ]"
 		if row.selected {
@@ -50,24 +69,36 @@ func (f *setupFlow) mcpKey(key string) bool {
 		case "space", " ":
 			p.rows[p.cursor].selected = !p.rows[p.cursor].selected
 		case "back":
-			f.openCore(false)
+			if p.global {
+				if f.agents.manageProject {
+					f.corePreview(true, true)
+				} else {
+					f.coreHome()
+				}
+			} else {
+				f.openCore(false)
+			}
 			return true
 		case "v":
 			p.work = p.check
 			f.show("mcp-busy", "Checking status in the running OpenCode service…")
 			return true
 		case "select":
-			var names []string
-			for i, r := range p.rows {
-				if r.selected {
-					names = append(names, integrationNames[i])
-				}
+			if p.global && !f.agents.manageProject {
+				f.corePreview(false, false)
+				return true
 			}
+			names := p.selectedNames()
 			f.show("mcp-plan", "Review project MCP plan", "Project: "+p.directory, "Selected: "+strings.Join(names, ", "),
 				"Download selected pinned vendor packages into private project storage. No sudo or package scripts.",
 				"CodeGraph indexes this project in isolation. Playwright has no external network or project files.",
 				"Add disabled native OpenCode entries; never replace existing settings. No connection or tool grant.",
 				"Burp: inspect only. Interactsh: pending. Missing dependencies do not block other items.")
+			if p.global {
+				f.lines[0] = "Review user MCP plan"
+				f.lines[1] = "User: " + p.directory
+				f.lines[3] = "Download selected pinned packages once per user. Keep working data private per project."
+			}
 			return true
 		default:
 			return false
@@ -78,7 +109,11 @@ func (f *setupFlow) mcpKey(key string) bool {
 		switch key {
 		case "y":
 			f.mcp.work = f.mcp.apply
-			f.show("mcp-busy", "Preparing project integrations…")
+			message := "Preparing project integrations…"
+			if f.mcp.global {
+				message = "Preparing user integrations…"
+			}
+			f.show("mcp-busy", message)
 			return true
 		case "back", "n":
 			f.mcpList()
@@ -86,7 +121,16 @@ func (f *setupFlow) mcpKey(key string) bool {
 		}
 	case "mcp-result":
 		if key == "select" || key == "back" {
-			f.openCore(false)
+			if f.mcp.global {
+				f.mcp = nil
+				if f.agents.manageProject {
+					f.corePreview(true, true)
+				} else {
+					f.coreHome()
+				}
+			} else {
+				f.openCore(false)
+			}
 			return true
 		}
 	case "mcp-busy":

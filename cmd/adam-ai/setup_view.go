@@ -33,7 +33,7 @@ func (f setupFlow) actions() []string {
 		return []string{"Enter Use this destination", "Esc Cancel"}
 	case "core-start":
 		if f.agents.userScope {
-			return []string{"Enter Review plan", "M Common model", "P Phase preferences", "Esc Back"}
+			return []string{"Enter Review plan", "T User MCP integrations", "M Common model", "P Phase preferences", "Esc Back"}
 		}
 		if f.agents.selectProject != nil {
 			return []string{"Enter Review plan", "M Common model", "P Phase preferences", "E Toggle Engram", "I Burp MCP guide", "Esc Back"}
@@ -52,7 +52,7 @@ func (f setupFlow) actions() []string {
 		return []string{"Enter Show plan", "Esc Back"}
 	case "plan":
 		a := []string{}
-		if f.plan.actionable() {
+		if f.plan.actionable() || f.hasUserMCP() {
 			label := "Enter Install"
 			if f.remove {
 				label = "Enter Remove"
@@ -64,6 +64,9 @@ func (f setupFlow) actions() []string {
 		return []string{"Y Confirm", "D View details", "N Cancel"}
 	case "manage":
 		a := []string{"V Verify"}
+		if f.agents != nil && f.agents.userScope && f.agents.openUserMCP != nil {
+			a = append(a, "T User MCP integrations")
+		}
 		if f.plan.actionable() {
 			a = append(a, "R Remove")
 		}

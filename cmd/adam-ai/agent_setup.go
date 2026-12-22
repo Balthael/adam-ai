@@ -13,6 +13,8 @@ import (
 
 type agentSetup struct {
 	openMCP           func() (*mcpPanel, error)
+	openUserMCP       func() (*mcpPanel, error)
+	mcpNotice         string
 	workspace, memory string
 	read              func() (routing.Preferences, error)
 	review            func(routing.Preferences, bool) (setupPlan, error)
@@ -61,6 +63,8 @@ func (f *setupFlow) coreError(title string, err error) {
 }
 
 func (f *setupFlow) openCore(manage bool) {
+	f.mcp = nil
+	f.agents.mcpNotice = ""
 	a := f.agents
 	if a.selectProject != nil {
 		a.detected = nil
@@ -115,7 +119,7 @@ func (f *setupFlow) coreHome() {
 	if a.selectProject != nil {
 		location, references := "Project: "+a.workspace, "Engram references: "+a.referenceStatus()
 		if a.userScope {
-			location, references = "User: "+a.workspace, "Project data and Engram are not part of user setup."
+			location, references = "User: "+a.workspace, "User MCP: Engram, CodeGraph, Playwright (disabled); Burp inventory; Interactsh pending."
 		}
 		f.show("core-start", "Configure ecosystem  /  Adam-AI Core", "Host: OpenCode V2  /  "+location,
 			"Common model: "+label(a.cfg.Common, "Host default"),
@@ -268,7 +272,27 @@ func (f *setupFlow) corePreview(remove, manage bool) {
 		f.plan = p
 		return
 	}
+	if a.userScope && !remove && a.openUserMCP != nil && (f.mcp == nil || !f.mcp.global) {
+		panel, err := a.openUserMCP()
+		if err != nil {
+			a.mcpNotice = "User MCP unavailable: " + err.Error() + ". Core is a separate operation."
+		} else {
+			a.mcpNotice = ""
+			f.mcp = panel
+		}
+	}
 	f.corePlan(p, remove, false)
+}
+
+func (f *setupFlow) loadUserMCP() bool {
+	p, err := f.agents.openUserMCP()
+	if err != nil {
+		f.coreError("User MCP settings unavailable", err)
+		return false
+	}
+	f.mcp = p
+	f.agents.mcpNotice = ""
+	return true
 }
 
 func (f *setupFlow) corePlan(p setupPlan, remove, confirm bool) {
@@ -288,6 +312,7 @@ func (f *setupFlow) corePlan(p setupPlan, remove, confirm bool) {
 	memory := "Memory: " + a.memory + ". No new MCP server."
 	skills := "Skills: Engagement Intake, Evidence Handling, Hypothesis Handling, Finding Review."
 	access := "No tools or free delegation. Unmanaged resources and host default are preserved."
+	network := "No external connections, model calls or transfers. No usage charge."
 	if a.selectProject != nil {
 		private = "Internal roles are not installed or dispatched."
 		skills = "Core skills: Engagement Intake, Scope Handling, Evidence Handling, Hypothesis Handling, Finding Review."
@@ -303,7 +328,10 @@ func (f *setupFlow) corePlan(p setupPlan, remove, confirm bool) {
 		scope = "User"
 		shared = "Available across projects: Adam-Orchestrator (not the default agent)."
 		memory = "Project documents and Engram references are not accessed."
-		access = "Adam can load seven documentary skills only. No operational tools, plugin or global policy."
+		access = "Core keeps its documentary skills and current permissions. No operational tool grants."
+		if !remove && f.mcp != nil && f.mcp.global {
+			network = "Core runs offline. Missing selected MCP packages are downloaded from pinned public vendor URLs."
+		}
 	}
 	f.show(screen, title, "Adam-AI Core  /  OpenCode", scope+": "+p.workspace,
 		action+" definitions, routing preferences and ownership records.",
@@ -311,7 +339,7 @@ func (f *setupFlow) corePlan(p setupPlan, remove, confirm bool) {
 		private,
 		skills,
 		memory,
-		"No external connections, model calls or transfers. No usage charge.",
+		network,
 		access)
 	if a.selectProject != nil {
 		f.lines = append(f.lines, "HTTP Evidence Review: transport policy, cookie attributes and before/after comparison.",
@@ -334,13 +362,30 @@ func (f *setupFlow) corePlan(p setupPlan, remove, confirm bool) {
 	if p.conflict != "" {
 		f.lines = append(f.lines, "Conflict: "+p.conflict)
 	} else if !p.actionable() {
-		f.lines = append(f.lines, "No changes needed.")
+		if a.userScope && !remove && f.mcp != nil && f.mcp.global {
+			f.lines = append(f.lines, "Core: no changes needed.")
+		} else {
+			f.lines = append(f.lines, "No changes needed.")
+		}
 	}
 	if confirm {
 		f.lines = append(f.lines, "Press Y to approve only this plan.")
 	}
 	f.plan = p
 	f.remove = remove
+	if a.userScope && !remove && a.mcpNotice != "" {
+		f.lines = append(f.lines, a.mcpNotice)
+	}
+	if a.userScope && !remove && f.mcp != nil && f.mcp.global {
+		f.lines = append(f.lines, "User MCP selection: "+strings.Join(f.mcp.selectedNames(), ", "),
+			"Install selected pinned packages once; add disabled user records and scoped tool denials.",
+			"Project memory and index are opened only on explicit connection. Burp: inventory. Interactsh: pending.")
+		for i, row := range f.mcp.rows {
+			if row.selected {
+				f.lines = append(f.lines, integrationNames[i]+": "+row.state)
+			}
+		}
+	}
 	f.advanced = p.lines
 }
 
@@ -405,6 +450,13 @@ func (f *setupFlow) coreKey(key string) bool {
 		f.coreHome()
 	case "core-start":
 		switch key {
+		case "t":
+			if !a.userScope || a.openUserMCP == nil {
+				return false
+			}
+			if (f.mcp != nil && f.mcp.global) || f.loadUserMCP() {
+				f.mcpList()
+			}
 		case "i":
 			if a.selectProject == nil {
 				return false
@@ -493,6 +545,12 @@ func (f *setupFlow) coreKey(key string) bool {
 	case "manage", "verify", "result":
 		switch key {
 		case "t":
+			if f.screen == "manage" && a.userScope && a.openUserMCP != nil {
+				if f.loadUserMCP() {
+					f.mcpList()
+				}
+				return true
+			}
 			if f.screen != "manage" || a.selectProject != nil {
 				return false
 			}
@@ -527,18 +585,26 @@ func (f *setupFlow) coreKey(key string) bool {
 			return false
 		}
 	case "plan":
-		if key != "select" || !f.plan.actionable() {
+		if key != "select" || (!f.plan.actionable() && !f.hasUserMCP()) {
 			return false
 		}
 		f.corePlan(f.plan, f.remove, true)
 	case "confirm":
-		if key != "y" || !f.plan.actionable() {
+		if key != "y" || (!f.plan.actionable() && !f.hasUserMCP()) {
 			return false
 		}
 		apply := f.plan.apply
+		userMCP := f.hasUserMCP()
 		f.plan = setupPlan{}
-		if err := apply(); err != nil {
-			f.coreError("Core operation not completed", err)
+		if apply != nil {
+			if err := apply(); err != nil {
+				f.coreError("Core operation not completed", err)
+				return true
+			}
+		}
+		if userMCP {
+			f.mcp.work = f.mcp.apply
+			f.show("mcp-busy", "Core verified. Preparing user MCP registrations…")
 			return true
 		}
 		if f.remove {

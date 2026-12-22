@@ -33,9 +33,13 @@ var mcpIDs = []string{"engram", "codegraph", "playwright"}
 func serverID(i int, key string) string { return "adam_" + mcpIDs[i] + "_" + key[:12] }
 
 func nativeMCP(i int, source, base, key string) localMCP {
+	return isolatedMCP(i, source, base, base, key)
+}
+
+func isolatedMCP(i int, source, packages, base, key string) localMCP {
 	cmd := []string{"/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
 		"--setenv", "PATH", "/usr/bin", "--setenv", "HOME", "/tmp", "--tmpfs", "/tmp", "--dev", "/dev", "--proc", "/proc"}
-	pkg := filepath.Join(base, bundleNames[i])
+	pkg := filepath.Join(packages, bundleNames[i])
 	if i != 0 {
 		cmd = append(cmd, "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/bin", "/bin")
 	}
@@ -260,23 +264,7 @@ func inspectMCPWith(dir, home, state string, fetch fetchArchive) (*mcpPanel, err
 		p.rows = append(p.rows, mcpRow{true, label})
 	}
 	p.check = func(ctx context.Context) []string {
-		out := []string{"OpenCode status  /  " + dir}
-		statuses, err := activeServiceRead(home, state, true)(ctx, dir)
-		if err != nil {
-			return append(out, "Connection not verified. No OpenCode service was started.")
-		}
-		for i := range 3 {
-			name := serverID(i, key)
-			status := "Not reported by host"
-			for _, v := range statuses {
-				n, s, ok := strings.Cut(v, "=")
-				if ok && n == name {
-					status = map[string]string{"connected": "Connected", "disabled": "Configured / Disabled", "pending": "Configured / Pending", "failed": "Configured / Connection failed", "needs_auth": "Configured / Authentication required"}[s]
-				}
-			}
-			out = append(out, integrationNames[i]+": "+status)
-		}
-		return append(out, "Burp: passive inventory only. Interactsh: pending. No tool was called.")
+		return checkMCPStatus(ctx, home, state, dir, func(i int) string { return serverID(i, key) })
 	}
 	p.apply = func(ctx context.Context) []string {
 		out := []string{"Project integration result"}
@@ -414,4 +402,23 @@ func inspectMCPWith(dir, home, state string, fetch fetchArchive) (*mcpPanel, err
 		return append(out, "Configured / Disabled: "+where, "No server connected or tool permission granted. V reads host status separately.")
 	}
 	return p, nil
+}
+
+func checkMCPStatus(ctx context.Context, home, state, dir string, id func(int) string) []string {
+	out := []string{"OpenCode status  /  " + dir}
+	statuses, err := activeServiceRead(home, state, true)(ctx, dir)
+	if err != nil {
+		return append(out, "Connection not verified. No OpenCode service was started.")
+	}
+	for i := range 3 {
+		status := "Not reported by host"
+		for _, v := range statuses {
+			n, s, ok := strings.Cut(v, "=")
+			if ok && n == id(i) {
+				status = map[string]string{"connected": "Connected", "disabled": "Configured / Disabled", "pending": "Configured / Pending", "failed": "Configured / Connection failed", "needs_auth": "Configured / Authentication required"}[s]
+			}
+		}
+		out = append(out, integrationNames[i]+": "+status)
+	}
+	return append(out, "Burp: passive inventory only. Interactsh: pending. No tool was called.")
 }

@@ -166,6 +166,20 @@ func (s Site) measureDocumentHelper(path string) (digest, device, inode string, 
 	return hex.EncodeToString(h.Sum(nil)), strconv.FormatUint(uint64(before.Dev), 10), strconv.FormatUint(before.Ino, 10), nil
 }
 
+// TrustedExecutable resolves the running configurator before a user-scoped
+// stdio registration retains its path beyond this setup process.
+func (s Site) TrustedExecutable() (string, error) {
+	path, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	if !projectPath(path) {
+		return "", errors.New("unexpected configurator executable path")
+	}
+	_, _, _, err = s.measureDocumentHelper(path)
+	return path, err
+}
+
 func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan, error) {
 	part, err := s.Preview(remove)
 	if s.resource.documentProposal && errors.Is(err, errUnrecognizedReceipt) {

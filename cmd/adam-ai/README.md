@@ -246,6 +246,11 @@ it does not establish that a model chose correctly or followed the procedure.
 **Advanced diagnostics** and `adam-ai preview` remain passive; finding a client
 on `PATH` is not evidence of compatibility. Engagement, evidence, and
 per-request permission screens remain in the private acceptance launchers.
+
+## User MCP integrations (default)
+
+The global plan lists Engram, CodeGraph and Playwright; **T** changes the selection. Approving installs the selected distributions once and registers disabled local servers in the user's OpenCode settings. Existing Core definitions do not need reinstalling. When explicitly connected, `adam-ai --user-mcp <id>` uses OpenCode's active working directory for the existing project sandbox. It does not implement an MCP server, download tools at runtime, or enable an agent permission. Burp is inventory-only and Interactsh remains pending.
+
 ## Project MCP integrations
 
 From the project directory, open **Configure ecosystem → T Project MCP integrations**. All five items are initially selected. **Space** toggles an item, **Enter** reviews the plan, and **Y** installs the selected components. Unchecking an item does not uninstall it. This screen is separate from global Core, model preferences and skills.
