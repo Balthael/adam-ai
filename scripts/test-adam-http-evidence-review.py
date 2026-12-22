@@ -32,7 +32,7 @@ def install_in_fixture():
     import pexpect
     with pexpect.spawn("/adam-ai", encoding="utf-8", dimensions=(48, 140), timeout=18) as ui:
         for screen, key in (("Configure ecosystem", "1"), ("Select compatible host", "\r"),
-                            ("To choose a different project", "\r"), ("Common model:", "\r"),
+                            ("Select installation destination", "p"), ("To choose a different project", "\r"), ("Common model:", "\r"),
                             ("Installation Plan", "\r"), ("Human approval", "y"),
                             ("Installation complete", "q")):
             ui.expect_exact(screen)
@@ -118,7 +118,7 @@ def inside():
     print(f"{version}: approved install, shortcut, retest context and {len(CASES)} cases passed (scripted selection, no inference).")
 
 
-def outside(binary, adam):
+def outside(binary, adam, driver=__file__):
     os.umask(0o077)  # The installer rejects a group-writable fixture home or project.
     args = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
             "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
@@ -130,7 +130,7 @@ def outside(binary, adam):
             "--ro-bind", str(Path(adam).resolve(strict=True)), "/adam-ai",
             "--ro-bind", str(HERE / "opencode_v2_loopback.py"), "/loopback.py",
             "--ro-bind", str(HERE / "test-opencode-v2-host.py"), "/host.py",
-            "--ro-bind", str(Path(__file__).resolve()), "/driver.py"]
+            "--ro-bind", str(Path(driver).resolve()), "/driver.py"]
     subprocess.run(args + ["--", "/usr/bin/python3", "-IB", "/driver.py", "--inside"], check=True, timeout=180)
 
 

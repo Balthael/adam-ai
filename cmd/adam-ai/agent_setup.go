@@ -20,6 +20,8 @@ type agentSetup struct {
 	field             string
 	cursor, phase     int
 	selectProject     func() (string, error)
+	selectUser        func() (string, error)
+	userScope         bool
 	importCatalog     func(string) ([]string, error)
 	projectRecovery   func(error) []string
 	imported          []string
@@ -58,7 +60,8 @@ func (f *setupFlow) openCore(manage bool) {
 		a.imported = nil
 		a.read, a.review = nil, nil
 		a.manageProject = manage
-		f.show("core-host", "Adam-AI Core", "Select compatible host", "Host: OpenCode  /  V2 project definitions",
+		a.userScope = false
+		f.show("core-host", "Adam-AI Core", "Select compatible host", "Host: OpenCode  /  V2 definitions",
 			"Only owned resources can be changed. Adam will not start OpenCode.",
 			"Use OpenCode V2 to load the definitions; no client or provider is installed.")
 		return
@@ -104,10 +107,14 @@ func (f *setupFlow) readCore(manage bool) {
 func (f *setupFlow) coreHome() {
 	a := f.agents
 	if a.selectProject != nil {
-		f.show("core-start", "Configure ecosystem  /  Adam-AI Core", "Host: OpenCode V2  /  Project: "+a.workspace,
+		location, references := "Project: "+a.workspace, "Engram references: "+a.referenceStatus()
+		if a.userScope {
+			location, references = "User: "+a.workspace, "Project data and Engram are not part of user setup."
+		}
+		f.show("core-start", "Configure ecosystem  /  Adam-AI Core", "Host: OpenCode V2  /  "+location,
 			"Common model: "+label(a.cfg.Common, "Host default"),
 			fmt.Sprintf("Phase overrides: %d  /  other phases inherit", len(a.cfg.Overrides)),
-			"Engram references: "+a.referenceStatus(),
+			references,
 			"Use host inheritance or import enabled model metadata from OpenCode V2.",
 			"Preferences do not change the host default or dispatch work.")
 		if len(a.imported) != 0 {
@@ -204,6 +211,9 @@ func (f *setupFlow) corePreview(remove, manage bool) {
 		}
 		f.show("manage", "Manage installation  /  Adam-AI Core", "Project: "+p.workspace, state,
 			"Host loading is a separate check.")
+		if a.userScope {
+			f.lines[1] = "User: " + p.workspace
+		}
 		if a.selectProject == nil {
 			f.lines = append(f.lines, "Memory: "+a.memory, "t: Native tool diagnostics (passive)")
 		}
@@ -244,9 +254,16 @@ func (f *setupFlow) corePlan(p setupPlan, remove, confirm bool) {
 			access = "Removal grants no tools or delegation."
 		}
 	}
-	f.show(screen, title, "Adam-AI Core  /  OpenCode", "Project: "+p.workspace,
-		action+" project definitions, routing preferences and ownership records.",
-		"Shared project: Adam-Orchestrator is the only Adam agent.",
+	scope, shared := "Project", "Shared project: Adam-Orchestrator is the only Adam agent."
+	if a.userScope {
+		scope = "User"
+		shared = "Available across projects: Adam-Orchestrator (not the default agent)."
+		memory = "Project documents and Engram references are not accessed."
+		access = "Adam can load seven documentary skills only. No operational tools, plugin or global policy."
+	}
+	f.show(screen, title, "Adam-AI Core  /  OpenCode", scope+": "+p.workspace,
+		action+" definitions, routing preferences and ownership records.",
+		shared,
 		private,
 		skills,
 		memory,
@@ -293,14 +310,30 @@ func (f *setupFlow) coreKey(key string) bool {
 		if key != "select" {
 			return false
 		}
-		path, err := a.selectProject()
-		if err != nil {
-			f.coreError("Project destination unavailable", err)
-		} else {
-			a.workspace = path
-			f.show("core-destination", "Adam-AI Core", "Select installation destination",
-				"Project: "+path, "To choose a different project, run Adam from that directory.",
-				"No global configuration will be changed.")
+		if a.selectUser != nil {
+			f.show("core-scope", "Adam-AI Core", "Select installation destination",
+				"Global (current user): make Adam available across projects.",
+				"Advanced: install or manage Core in the current project only.")
+			return true
+		}
+		f.projectDestination()
+	case "core-scope":
+		switch key {
+		case "select":
+			path, err := a.selectUser()
+			if err != nil {
+				f.coreError("User destination unavailable", err)
+				return true
+			}
+			a.workspace, a.userScope = path, true
+			f.readCore(a.manageProject)
+			if !a.manageProject && f.screen != "result" {
+				f.coreHome()
+			}
+		case "p":
+			f.projectDestination()
+		default:
+			return false
 		}
 	case "core-destination":
 		if key != "select" {
@@ -329,7 +362,7 @@ func (f *setupFlow) coreKey(key string) bool {
 				"Work now: ask Adam about HttpOnly with a redacted Set-Cookie field, or HSTS with the scheme and selected header.",
 				"Upstream: PortSwigger/mcp-server on GitHub. No connection has been tested by this guide.")
 		case "e":
-			if a.selectProject == nil {
+			if a.selectProject == nil || a.userScope {
 				return false
 			}
 			a.references = !a.references
@@ -464,6 +497,19 @@ func (f *setupFlow) coreKey(key string) bool {
 		return false
 	}
 	return true
+}
+
+func (f *setupFlow) projectDestination() {
+	a := f.agents
+	path, err := a.selectProject()
+	if err != nil {
+		f.coreError("Project destination unavailable", err)
+		return
+	}
+	a.workspace, a.userScope = path, false
+	f.show("core-destination", "Adam-AI Core", "Select installation destination",
+		"Project: "+path, "To choose a different project, run Adam from that directory.",
+		"No global configuration will be changed.")
 }
 
 func (f *setupFlow) catalogPrompt(problem string) {

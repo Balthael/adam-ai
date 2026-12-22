@@ -24,6 +24,9 @@ var orchestratorBody string
 //go:embed project_core/AGENTS.md
 var projectInstructions string
 
+//go:embed user_core/orchestrator.md
+var userReviewInstructions string
+
 // Previous, already-installed instructions. Used only to verify ownership
 // during update or removal, never as a fallback for loading a skill.
 //
@@ -170,10 +173,10 @@ func (r resource) content(model string) string {
 		`permissions: [{"action":"*","resource":"*","effect":"deny"}`
 	if r.documentProposal {
 		frontmatter += `,{"action":"adam_propose_document","resource":"proposal","effect":"allow"}`
-		if r.contextualSkills {
-			for _, id := range r.agent.Skills {
-				frontmatter += `,{"action":"skill","resource":` + strconv.Quote(id) + `,"effect":"allow"}`
-			}
+	}
+	if r.contextualSkills {
+		for _, id := range r.agent.Skills {
+			frontmatter += `,{"action":"skill","resource":` + strconv.Quote(id) + `,"effect":"allow"}`
 		}
 	}
 	frontmatter += "]\n"

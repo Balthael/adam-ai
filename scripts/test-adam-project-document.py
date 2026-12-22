@@ -277,7 +277,7 @@ def inside(long, references, http_draft=False):
             prior_agent = agent.read_bytes()
             shutil.copyfile("/adam-ai", binary)
         elif old:
-            cases = [[], ["preview"], ["--help"], ["--version"], ["install"]]
+            cases = [[], ["preview"], ["install"]]  # Help and release version intentionally change.
             for args in cases:
                 before_cli, after_cli = (subprocess.run([exe, *args], stdin=subprocess.DEVNULL, capture_output=True)
                                          for exe in ("/previous", "/adam-ai"))
@@ -538,11 +538,15 @@ def outside(opencode, adam, out, previous=None, *, long=False, references=False,
             changed = sum(pixels[i:i+band] != approval_pixels[i:i+band] for i in range(0, len(pixels), band))
             assert changed >= 3, "Approval and receipt screenshots differ by less than three text rows"
 
-    def configure(*, toggle=None, cancel_first=False):
+    def configure(*, toggle=None, cancel_first=False, prior=False):
         wait("Configure ecosystem")
         for cancel in ([True, False] if cancel_first else [False]):
             send("1", "Select compatible host")
-            send("\r", "To choose a different project")
+            if prior:
+                send("\r", "To choose a different project")
+            else:
+                send("\r", "Select installation destination")
+                send("p", "To choose a different project")
             send("\r", "Common model:")
             if toggle:
                 wait("Engram references: " + ("OFF" if toggle == "ON" else "ON"))
@@ -611,7 +615,7 @@ def outside(opencode, adam, out, previous=None, *, long=False, references=False,
 
     try:
         if previous and not references:
-            configure()
+            configure(prior=True)
         configure()
         if http_draft:
             wait("operator-control")
@@ -750,7 +754,8 @@ def outside(opencode, adam, out, previous=None, *, long=False, references=False,
             configure(toggle="OFF")
             wait("Configure ecosystem")
         send("2", "Select compatible host")
-        send("\r", "To choose a different project")
+        send("\r", "Select installation destination")
+        send("p", "To choose a different project")
         send("\r", "All required managed files verified.")
         send("r", "Removal Plan")
         send("\r", "Human approval")

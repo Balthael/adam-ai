@@ -1,34 +1,40 @@
 # Adam-AI
 
-Adam-AI configura un proyecto local de OpenCode para trabajar con **Adam-Orchestrator**. Instala el agente, sus skills y los procedimientos para interpretar evidencia HTTP, comparar capturas y documentar hallazgos. No escanea objetivos ni concede acceso a Burp.
+Instala **Adam-Orchestrator** una vez para tu usuario y selecciónalo desde distintos proyectos de OpenCode. Sus skills interpretan evidencia HTTP ya aportada; no escanean objetivos, conectan Burp ni comparten datos entre proyectos.
 
-## Instalación · v0.1.0-preview
+## Instalación · v0.1.1-preview
 
-En una cuenta con acceso al repositorio privado, configura previamente el acceso de Git por HTTPS y una sesión de GitHub CLI (`gh`) en `github.com`. Después ejecuta:
+Para probar el **candidato local**, usa el paquete de `dist` sin red:
+
+```sh
+./install.sh --local dist/v0.1.1-preview/adam-ai-v0.1.1-preview-linux-amd64.tar.gz
+```
+
+Cuando se publique esta versión en un repositorio público, el recorrido será:
 
 ```sh
 git clone https://github.com/Balthael/adam-ai.git && cd adam-ai && ./install.sh
 ```
 
-**Plataforma:** Linux amd64 (`x86_64`), con Bash, GNU tar, gzip, coreutils y `flock`. Para clonar necesitas Git; para descargar la prerelease privada necesitas `gh`. No necesitas Go ni `sudo`. El instalador te pide permiso antes de usar la sesión de `gh`, descarga solo el archivo de esa versión, verifica su SHA-256 e instala `~/.local/bin/adam-ai`. No pide tokens, no inicia sesión ni cambia tu configuración de Git, OpenCode o shell.
+**Linux amd64:** Bash, GNU tar, gzip, coreutils y `flock`. Para clonar necesitas Git; la descarga pública usa `curl` anónimo, sin `gh`. Para una release privada, `./install.sh --private` pide permiso antes de usar una sesión existente de GitHub CLI. No hay cambio automático a credenciales si falla la descarga pública. Las tres vías verifican las mismas huellas del paquete y del ejecutable, e instalan solo `~/.local/bin/adam-ai`. No necesitas Go ni `sudo`.
 
 Si tu `~/.local` es privado (`700`) y `bin` tiene modo `775`, el instalador pide permiso para quitar **solo la escritura de grupo de `bin`** (`775 → 755`). Core necesita esa protección para confiar en su ejecutable. Responder `n` o pulsar Intro conserva los permisos y el binario; no se cambian permisos recursivamente. Otros directorios escribibles por terceros se rechazan: no cambies un directorio compartido sin revisar a quién afecta.
 
-Si el instalador indica que falta el directorio en `PATH`, ejecuta `export PATH="$HOME/.local/bin:$PATH"` y añade esa línea a tu perfil de shell si quieres conservarla. Desde el directorio del **proyecto que quieras configurar** (no desde tu `HOME`), inicia el configurador:
+Si falta el directorio en `PATH`, ejecuta `export PATH="$HOME/.local/bin:$PATH"`. Desde cualquier directorio, inicia el configurador:
 
 ```sh
 adam-ai
 ```
 
-**Instalación local:** con el archivo precompilado, usa `./install.sh --local /ruta/adam-ai-v0.1.0-preview-linux-amd64.tar.gz`. No usa red, `gh` ni credenciales y exige la misma huella que la descarga privada. Para identificar el ejecutable instalado: `adam-ai --version`.
+## Activa Core una vez
 
-## Primer proyecto con OpenCode
+Necesitas OpenCode V2 (comprobado con **2.4.3**). No cambies tu agente predeterminado.
 
-Necesitas un OpenCode compatible (probado con **2.4.3**) y un modelo disponible en tu perfil. El proyecto debe estar en un directorio propio y de confianza.
+1. En **Configure ecosystem → OpenCode**, pulsa **Enter** para **Global (current user)**. Para instalar solo en el proyecto actual, elige **P · Project (advanced)** desde un directorio de proyecto propio y de confianza.
+2. Conserva **Host default**, o usa **C** para importar metadatos de modelos (nunca credenciales), **M** para el modelo común y **P** para excepciones por fase. El plan global guarda esas preferencias una vez. Solo *Orchestration* se proyecta al agente; las demás son preferencias, no despachos ni permisos.
+3. Revisa **Installation Plan**, consulta los destinos con **D** y confirma con **Y**. Reinicia OpenCode si ya estaba abierto. En dos directorios distintos, selecciona `adam-orchestrator`: ambos usan la instalación de usuario salvo configuraciones locales que la sustituyan.
 
-1. En **Configure ecosystem**, selecciona **OpenCode** y confirma el proyecto. Mantén **Host default** para usar el modelo del perfil, o importa con **C** los metadatos del catálogo del proyecto y elige el modelo con **M**. No pegues credenciales.
-2. Abre **Installation Plan**, revisa los destinos y aprueba con **Y** en la confirmación. Esta aprobación instala Core y sus siete skills en el proyecto; ejecutar `install.sh` por sí solo no las activa.
-3. Abre `opencode` en el mismo directorio y selecciona **Adam-Orchestrator** en el selector de agentes. Tu agente predeterminado no cambia.
+Global instala definiciones en `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/{agents,skills,commands}` y conserva sus recibos y preferencias en `${XDG_STATE_HOME:-$HOME/.local/state}/adam-ai/user/`. No escribe `AGENTS.md`, `opencode.json`, credenciales, plugins ni permisos generales. Las siete skills están registradas pero no se anuncian automáticamente a otros agentes. El atajo HTTP selecciona a Adam explícitamente. **Evidence, Engagement, Scope y Engram siguen siendo del proyecto**: Global no los busca, copia ni elimina. El diálogo de asociación documental continúa disponible solo con la instalación avanzada por proyecto.
 
 Las cinco skills base cubren **engagement**, **alcance**, **evidencia**, **hipótesis** y **revisión de hallazgos**. Las dos especialistas cubren **atributos de cookies** y **política de transporte HTTP/HSTS**. Puedes hablar en lenguaje natural o usar `/adam-review-http-evidence`.
 
@@ -36,8 +42,10 @@ Prueba: «Misma cookie y alcance. B1: `sid=[redacted]; Secure`. A1: `sid=[redact
 
 ## Actualización y desinstalación
 
-- **Actualizar:** cierra Adam, vuelve al clon y ejecuta `git pull --ff-only && ./install.sh`. El instalador conserva un binario idéntico, reemplaza de forma atómica una versión anterior reconocida y rechaza archivos desconocidos o enlaces. Si encuentra un conflicto, identifica primero el archivo y guarda tu propia copia. No borres el perfil de OpenCode. Revisa después el plan de Core en cada proyecto.
-- **Desinstalar:** en cada proyecto, usa **Manage installation → Remove** y confirma el plan. Después elimina únicamente el ejecutable: `rm -- "$HOME/.local/bin/adam-ai"`. Las exportaciones del operador y la autenticación de OpenCode no forman parte de la instalación.
+- **Actualizar:** instala el nuevo ejecutable y vuelve a **Configure ecosystem** en el mismo destino. Solo se actualizan archivos reconocidos y verificados. No se migra ni retira automáticamente una instalación de proyecto anterior; puedes mantenerla o retirarla desde ese proyecto.
+- **Conflictos:** revisa el archivo o la definición del mismo ID que identifica el plan. Los archivos modificados, reemplazados o sin recibo no se adoptan. No borres el perfil de OpenCode. La configuración local o administrada del host puede modificar qué definición se carga.
+- Si `opencode.json` o `opencode.jsonc` permite escritura de grupo u otros (por ejemplo, `664`), Adam lo conserva. Solo si es tu archivo y no es compartido, restringe esos permisos y revisa un plan nuevo. Si es un enlace de tu gestor de dotfiles, no lo deshagas: usa un perfil de OpenCode separado y de confianza con un archivo normal. Adam no sigue enlaces ni cambia estos permisos.
+- **Desinstalar:** abre **Manage installation → OpenCode**, elige el destino y confirma **Remove**. Los demás destinos no se tocan. Cuando ya no necesites el configurador, y tras comprobar que es tu ejecutable de Adam, elimina solo `~/.local/bin/adam-ai`.
 
 ## Límites y atribución
 

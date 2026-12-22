@@ -1,4 +1,11 @@
-# Adam project configurator
+# Adam configurator
+
+For the default per-user installation, run `adam-ai` anywhere, choose **Configure
+ecosystem → OpenCode → Global (current user)**, review and approve the plan.
+Start OpenCode in each project and select `adam-orchestrator`. The host default,
+provider settings and other agents are unchanged. See the [installation guide](../../README.md).
+
+## Advanced: configure only this project
 
 On Linux, run `adam-ai` from the directory you want to configure. No lab
 launcher is needed. The project must be an existing directory you own, not
@@ -22,7 +29,7 @@ the [Burp MCP preparation guide](examples/http-evidence-review/burp-mcp-preparat
 or **Enter** to review the Core plan as usual. The guide is informational:
 it does not install an extension, register a server or grant tool access.
 
-1. Open **Configure ecosystem**. Select **OpenCode** and confirm the current
+1. Open **Configure ecosystem**. Select **OpenCode**, press **P** at the destination screen and confirm the current
    project as the destination. To use a different project, start Adam there.
 2. Keep **Host default**, or import model metadata and choose a common model
    (`M`) and optional phase exceptions (`P`).

@@ -16,9 +16,14 @@ func (f setupFlow) actions() []string {
 	switch f.screen {
 	case "core-host":
 		return []string{"Enter Use OpenCode", "Esc Cancel"}
+	case "core-scope":
+		return []string{"Enter Global (current user)", "P Project (advanced)", "Esc Cancel"}
 	case "core-destination":
 		return []string{"Enter Use this destination", "Esc Cancel"}
 	case "core-start":
+		if f.agents.userScope {
+			return []string{"Enter Review plan", "M Common model", "P Phase preferences", "C Import models", "Esc Back"}
+		}
 		if f.agents.selectProject != nil {
 			return []string{"Enter Review plan", "M Common model", "P Phase preferences", "C Import models", "E Toggle Engram", "I Burp MCP guide", "Esc Back"}
 		}

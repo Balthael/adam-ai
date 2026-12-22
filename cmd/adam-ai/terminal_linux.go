@@ -103,7 +103,7 @@ func interactive(in *os.File, output io.Writer, o observation) (bool, error) {
 			m.setup.agents = coreSetup(s, cwd, probe, catalog)
 		}
 	} else {
-		m.setup.agents = projectSetup(os.Getwd, os.Getenv("HOME"), os.Getenv("XDG_STATE_HOME"))
+		m.setup.agents = ecosystemSetup(os.Getwd, os.Getenv("HOME"), os.Getenv("XDG_CONFIG_HOME"), os.Getenv("XDG_STATE_HOME"))
 	}
 	env := []string{} // Non-nil even if no color hints are set: do not inherit the full environment.
 	for _, name := range []string{"TERM", "COLORTERM", "NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "TERM_PROGRAM"} {

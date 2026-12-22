@@ -19,7 +19,7 @@ Uso: adam-ai [preview]
      adam-ai --help
      adam-ai --version
 
-Sin argumentos, abre el configurador de proyecto si la entrada y la salida son terminales.
+Sin argumentos, abre el configurador de usuario (proyecto como opción avanzada) en una terminal.
 En una tubería, o con preview, muestra el informe estático. Solo observa la plataforma
 y busca OpenCode en PATH; no ejecuta el cliente ni instala componentes.
 La opción de evidencia lee una respuesta HTTP/1.x guardada y devuelve un único
@@ -34,7 +34,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case len(args) == 1 && args[0] == "--help":
 		report = help
 	case len(args) == 1 && args[0] == "--version":
-		report = "Adam-AI v0.1.0-preview\n"
+		report = "Adam-AI v0.1.1-preview\n"
 	case len(args) == 1 && args[0] == "--document-helper":
 		return runDocumentHelper(os.Stdin, stdout, stderr)
 	case len(args) == 3 && args[0] == "--burp-cookie-evidence":

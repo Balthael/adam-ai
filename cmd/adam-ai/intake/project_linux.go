@@ -33,6 +33,31 @@ func NewProjectSite(workspace, home, xdg string) (Site, error) {
 	return Site{workspace: workspace, home: home, state: state, project: true, resource: engagementIntake()}, nil
 }
 
+// NewUserSite uses the existing HOME as the lock anchor; no project path or
+// document storage is needed to install declarative user resources.
+func NewUserSite(home, config, state string) (Site, error) {
+	if config == "" {
+		config = filepath.Join(home, ".config")
+	}
+	if state == "" {
+		state = filepath.Join(home, ".local", "state")
+	}
+	if !projectPath(home) || !projectPath(config) || !projectPath(state) {
+		return Site{}, errors.New("HOME and XDG locations must be clean absolute paths")
+	}
+	root := filepath.Join(config, "opencode")
+	namespace := filepath.Join(state, "adam-ai")
+	if within(root, namespace) || within(namespace, root) || within(home, root) || within(home, namespace) {
+		return Site{}, errors.New("OpenCode config and Adam state require distinct roots")
+	}
+	return Site{home: home, workspace: home, userRoot: root, resource: engagementIntake(),
+		state: filepath.Join(namespace, "user", managedownership.Hash([]byte(root)))}, nil
+}
+
+func (s Site) production() bool { return s.project || s.userRoot != "" }
+
+func (s Site) UserConfigRoot() string { return s.userRoot }
+
 // WithDocumentData binds document storage to the configurator's own XDG
 // configuration. Only the project installation can use this option.
 func (s Site) WithDocumentData(data string) Site {
@@ -90,6 +115,10 @@ func (s Site) projectDirectories() []string {
 }
 
 func (s Site) claimableDirectory(path string) bool {
+	if s.userRoot != "" {
+		// Never withdraw host directories shared with other agents or skills.
+		return within(path, s.state)
+	}
 	return !s.project || within(path, s.state) || within(path, s.workspace+"/.opencode")
 }
 
@@ -117,6 +146,8 @@ func (s Site) directoryProblem(path, reason string, reviewPermissions bool) erro
 		area = "workspace and state"
 	case within(s.state, path):
 		area = "state"
+	case s.userRoot != "" && (within(s.userRoot, path) || within(path, s.userRoot)):
+		area = "user configuration"
 	}
 	return &ProjectDirectoryError{Area: area, Path: path, Reason: reason, ReviewPermissions: reviewPermissions}
 }
@@ -154,7 +185,7 @@ func (s Site) inspectProjectDirectory(path string, dirs map[string]node) (node, 
 	}
 	owner := uint32(os.Geteuid())
 	adamState := within(path, filepath.Dir(filepath.Dir(s.state)))
-	strictOwner := path == s.home || within(path, s.workspace) || adamState
+	strictOwner := path == s.home || within(path, s.workspace) || adamState || s.userRoot != "" && within(path, s.userRoot)
 	trustedOwner := st.Uid == owner || !strictOwner && st.Uid == 0
 	// The trusted sticky system scratch roots cannot be used to replace
 	// another user's entry; every subsequent directory must also pass.
@@ -198,7 +229,7 @@ func openApprovedProjectDir(path string, dirs map[string]node) (int, error) {
 }
 
 func (s Site) receiptParents(dirs map[string]node) map[string]identity {
-	if !s.project {
+	if !s.production() {
 		return nil
 	}
 	parents := map[string]identity{"/": dirs["/"].ID}

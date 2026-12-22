@@ -48,6 +48,31 @@ func projectSetup(cwd func() (string, error), home, state string) *agentSetup {
 	return a
 }
 
+// Product setup resolves cwd only when the operator selects the advanced
+// project destination. Both scopes retain the same plan approval boundary.
+func ecosystemSetup(cwd func() (string, error), home, config, state string) *agentSetup {
+	a := projectSetup(cwd, home, state)
+	a.selectUser = func() (string, error) {
+		site, err := intake.NewUserSite(home, config, state)
+		if err != nil {
+			return "", err
+		}
+		a.read = func() (routing.Preferences, error) {
+			cfg, err := site.ReadCoreConfig()
+			return routing.Preferences{Common: cfg.Common, Overrides: cfg.Overrides}, err
+		}
+		a.readReferences = nil
+		a.review = coreReview(site, func(cfg routing.Preferences) error {
+			if old, err := a.read(); err == nil && cfg.Common == old.Common && maps.Equal(cfg.Overrides, old.Overrides) {
+				return nil
+			}
+			return cfg.Validate(a.imported)
+		}, nil)
+		return site.UserConfigRoot(), nil
+	}
+	return a
+}
+
 func projectDirectoryRecovery(err error) []string {
 	var dir *intake.ProjectDirectoryError
 	if !errors.As(err, &dir) {
@@ -55,6 +80,9 @@ func projectDirectoryRecovery(err error) []string {
 	}
 	lines := []string{"Unsafe " + dir.Area + " path: " + dir.Path, "Cause: " + dir.Reason + "."}
 	switch dir.Area {
+	case "user configuration":
+		lines = append(lines, "Review the reported user configuration path and its parents.",
+			"Changing projects cannot repair a user configuration path.")
 	case "HOME":
 		lines = append(lines, "Changing projects alone will not fix HOME.",
 			"Quit Adam and relaunch with a private HOME under trusted ancestors.")

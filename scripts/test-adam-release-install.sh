@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 installer=$(cd -- "$(dirname -- "$0")/.." && pwd -P)/install.sh
 asset=$(realpath -- "${1:?supply the candidate tar.gz}")
-previous=$(realpath -- "${2:?supply the previous MVP executable}")
+previous=$(realpath -- "${2:?supply a recognized previous Adam executable}")
 t=$(mktemp -d)
 trap 'rm -rf -- "$t"' EXIT
 export HOME="$t/home" PATH=/usr/bin:/bin
@@ -21,7 +21,7 @@ printf 's\n' | "$installer" --local "$asset" >"$t/approved"
 rm -- "$target"
 "$installer" --local "$asset" >"$t/first"
 grep -F 'PATH=' "$t/first" >/dev/null
-[[ $("$target" --version) == 'Adam-AI v0.1.0-preview' ]]
+[[ $("$target" --version) == 'Adam-AI v0.1.1-preview' ]]
 inode=$(stat -c %i "$target")
 "$installer" --local "$asset" >/dev/null
 [[ $(stat -c %i "$target") == "$inode" ]]
@@ -32,7 +32,7 @@ cp -- "$asset" "$t/bad.tgz"; printf x >> "$t/bad.tgz"
 if "$installer" --local "$t/bad.tgz"; then exit 1; fi
 [[ $(sha256sum "$target") == "$old" ]]
 "$installer" --local "$asset"
-[[ $("$target" --version) == 'Adam-AI v0.1.0-preview' ]]
+[[ $("$target" --version) == 'Adam-AI v0.1.1-preview' ]]
 printf 'operator-owned\n' > "$target"
 if "$installer" --local "$asset"; then exit 1; fi
 [[ $(cat "$target") == operator-owned ]]
@@ -41,27 +41,42 @@ if "$installer" --local "$asset"; then exit 1; fi
 [[ -L $target && $(cat "$t/other") == operator-owned ]]
 rm -- "$target"
 
-# Exercise the private download path without a socket or real credentials.
+# Exercise public and private downloads without a socket or real credentials.
 export FIXTURE_ASSET="$asset" PATH="$t/bin:$PATH"
 export CALLS="$t/calls" GH_TOKEN=unused-fixture GITHUB_TOKEN=unused-fixture
-printf '#!/bin/sh\necho unexpected-curl >> "$CALLS"; exit 22\n' > "$t/bin/curl"
+cat > "$t/bin/curl" <<'SH'
+#!/bin/bash
+set -eu
+echo curl >> "$CALLS"
+[[ ! -v GH_TOKEN && ! -v GITHUB_TOKEN ]]
+[[ $1 == --disable && ${!#} == https://github.com/Balthael/adam-ai/releases/download/v0.1.1-preview/adam-ai-v0.1.1-preview-linux-amd64.tar.gz ]]
+[[ ${FAIL_FETCH:-0} == 0 ]] || exit 22
+while [[ $# -gt 0 && $1 != --output ]]; do shift; done
+cp -- "$FIXTURE_ASSET" "$2"
+SH
 cat > "$t/bin/gh" <<'SH'
 #!/bin/bash
 set -eu
 echo gh >> "$CALLS"
 [[ ! -v GH_TOKEN && ! -v GITHUB_TOKEN && $GH_PROMPT_DISABLED == 1 ]]
-[[ $# == 9 && $1 == release && $2 == download && $3 == v0.1.0-preview ]]
-[[ $4 == --repo && $5 == github.com/Balthael/adam-ai && $6 == --pattern && $7 == adam-ai-v0.1.0-preview-linux-amd64.tar.gz && $8 == --output ]]
+[[ $# == 9 && $1 == release && $2 == download && $3 == v0.1.1-preview ]]
+[[ $4 == --repo && $5 == github.com/Balthael/adam-ai && $6 == --pattern && $7 == adam-ai-v0.1.1-preview-linux-amd64.tar.gz && $8 == --output ]]
 [[ ${FAIL_FETCH:-0} == 0 ]] || exit 22
 cp -- "$FIXTURE_ASSET" "$9"
 SH
 chmod 700 "$t/bin/curl" "$t/bin/gh"
-if printf 'n\n' | "$installer"; then exit 1; fi
+if FAIL_FETCH=1 "$installer" </dev/null; then exit 1; fi
+[[ $(cat "$CALLS") == curl && ! -e $target ]]
+rm -- "$CALLS"
+"$installer" </dev/null
+[[ $(cat "$CALLS") == curl && -x $target ]]
+rm -- "$target" "$CALLS"
+if printf 'n\n' | "$installer" --private; then exit 1; fi
 [[ ! -e $CALLS && ! -e $target ]]
-if printf 's\n' | FAIL_FETCH=1 "$installer"; then exit 1; fi
+if printf 's\n' | FAIL_FETCH=1 "$installer" --private; then exit 1; fi
 [[ $(cat "$CALLS") == gh && ! -e $target ]]
-printf 's\n' | "$installer"
-[[ $("$target" --version) == 'Adam-AI v0.1.0-preview' ]]
+printf 's\n' | "$installer" --private
+[[ $("$target" --version) == 'Adam-AI v0.1.1-preview' ]]
 "$installer" --local "$asset" </dev/null
 [[ $(cat "$CALLS") == $'gh\ngh' ]]
 printf '#!/bin/sh\ncase "$1" in -s) echo Linux;; -m) echo aarch64;; esac\n' > "$t/bin/uname"

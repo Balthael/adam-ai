@@ -27,6 +27,7 @@ var skill string
 
 type Site struct {
 	lab, home, workspace, state string
+	userRoot                    string // OpenCode's per-user resource directory; empty for project and lab
 	documentData, documentKey   string
 	project                     bool
 	writeBytes                  func(string, *os.File, []byte) error
@@ -58,6 +59,9 @@ func engagementIntake() resource {
 func (s Site) target() string {
 	if s.resource.localConfig || s.resource.privateRole || s.resource.documentBinding {
 		return s.state + "/" + s.resource.path
+	}
+	if s.userRoot != "" {
+		return filepath.Join(s.userRoot, strings.TrimPrefix(s.resource.path, ".opencode/"))
 	}
 	return s.workspace + "/" + s.resource.path
 }
@@ -217,7 +221,7 @@ func directoryChain(base, leaf string) []string {
 }
 
 func (s Site) directories() []string {
-	if s.project {
+	if s.production() {
 		return s.projectDirectories()
 	}
 	dirs := []string{s.lab, s.workspace, s.home}
@@ -235,7 +239,7 @@ func (s Site) Preview(remove bool) (Plan, error) {
 		resource: s.resource, model: s.model, content: s.resource.content(s.model),
 		dirs: s.directories(), nodes: map[string]node{}}
 	for i, d := range p.dirs {
-		if s.project {
+		if s.production() {
 			n, err := s.inspectProjectDirectory(d, p.nodes)
 			if err != nil {
 				return p, err
@@ -341,11 +345,11 @@ func (s Site) Preview(remove bool) (Plan, error) {
 	}
 	for _, path := range append(holdPaths, s.target(), s.receipt()) {
 		var st unix.Stat_t
-		if s.project && !p.nodes[filepath.Dir(path)].exists() {
+		if s.production() && !p.nodes[filepath.Dir(path)].exists() {
 			continue
 		}
 		open := func() (int, error) { return dirFD(filepath.Dir(path)) }
-		if s.project {
+		if s.production() {
 			open = func() (int, error) { return parentFD(path, p.nodes) }
 		}
 		fd, e := open()
@@ -370,7 +374,7 @@ func (s Site) Preview(remove bool) (Plan, error) {
 }
 
 func (s Site) scheduledDirectory(p Plan, path string) bool {
-	if s.project {
+	if s.production() {
 		return slices.Contains(p.dirs, path) && s.claimableDirectory(path)
 	}
 	return slices.Contains(p.dirs[3:], path)

@@ -4,6 +4,13 @@ Actúa como mi arquitecto principal, senior software engineer, investigador de s
 
 Estas instrucciones son la fuente de verdad del proyecto.
 
+Desde el candidato `v0.1.1-preview`, el destino habitual de Core es el usuario
+de OpenCode; la instalación por proyecto sigue disponible como opción avanzada.
+Solo se comparten las definiciones documentales y las preferencias de modelos.
+Evidence, Engagement, Scope y las referencias de Engram permanecen por proyecto.
+No se cambian el agente predeterminado, las credenciales ni los permisos
+generales del host. Los ADR de U7–U9 describen sus respectivos entornos históricos.
+
 Antes de realizar cambios arquitectónicos importantes:
 
 1. revisa estas instrucciones;

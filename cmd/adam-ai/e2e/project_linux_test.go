@@ -71,7 +71,8 @@ func TestProjectSetupPTY(t *testing.T) {
 	blocked, waitBlocked := launch(rejected, 80, 24)
 	blocked("", "Configure ecosystem")
 	blocked("1", "Select compatible host")
-	blocked("\r", "To choose a different project")
+	blocked("\r", "Select installation destination")
+	blocked("p", "To choose a different project")
 	message := ansi.Strip(blocked("\r", "No sudo is needed."))
 	for _, want := range []string{shared, "Unsafe workspace path", "directory is writable by group or others",
 		"Quit Adam, cd to that copy, then run adam-ai again.", "Only if the reported directory is exclusively yours"} {
@@ -102,7 +103,8 @@ func TestProjectSetupPTY(t *testing.T) {
 	open := func(action string) {
 		t.Helper()
 		step(action, "Select compatible host")
-		step("\r", "To choose a different project")
+		step("\r", "Select installation destination")
+		step("p", "To choose a different project")
 	}
 	step("", "Configure ecosystem")
 	open("1")

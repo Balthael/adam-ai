@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/core"
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/routing"
@@ -91,6 +92,7 @@ type CorePlan struct {
 	// their absence when verifying the result.
 	publicRoles []Plan
 	project     bool
+	user        bool
 	documentKey string
 }
 
@@ -115,7 +117,7 @@ func (s Site) coreSites(cfg CoreConfig) ([]Site, error) {
 		core.EngagementIntakeID, core.EvidenceHandlingID, core.HypothesisID, core.FindingReviewID,
 		core.OrchestratorID,
 	}
-	if s.project {
+	if s.production() {
 		required = append(required, core.ScopeHandlingID)
 	} else {
 		required = append(required, core.AnalystID, core.ReviewerID)
@@ -123,8 +125,12 @@ func (s Site) coreSites(cfg CoreConfig) ([]Site, error) {
 	required = append(required, coreRoutingID)
 	adapter := map[model.ComponentID]resource{}
 	var adapterIDs []model.ComponentID
-	if s.project {
-		for _, r := range append(documentResources(), httpReviewResources()...) {
+	if s.production() {
+		adapters := httpReviewResources()
+		if s.project {
+			adapters = append(documentResources(), adapters...)
+		}
+		for _, r := range adapters {
 			id := model.ComponentID(r.id)
 			adapterIDs = append(adapterIDs, id)
 			adapter[id] = r
@@ -156,14 +162,27 @@ func (s Site) coreSites(cfg CoreConfig) ([]Site, error) {
 			}
 			selected, err = s.ForResource(string(id), ref)
 			selected.resource.documentProposal = s.project && id == core.OrchestratorID
-			if selected.resource.documentProposal {
+			if s.production() && id == core.OrchestratorID {
 				selected.resource.contextualSkills = true
 				selected.resource.body = projectReviewBody()
+				if s.userRoot != "" {
+					selected.resource.body = userReviewInstructions + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions
+				}
 				selected.resource.agent.Skills = append(slices.Clone(projectSkillIDs[:]), httpTransportID, cookieReviewID)
 			}
 		}
 		if err != nil {
 			return nil, fmt.Errorf("required Core dependency %s: %w", id, err)
+		}
+		if s.userRoot != "" && strings.HasPrefix(selected.resource.path, ".opencode/skills/") {
+			// Keep these skills registered by ID without adding their descriptions
+			// to every other agent's advertised skill catalog. The flat form
+			// has no supporting directory to expose to the model.
+			selected.resource.path = ".opencode/skills/" + selected.resource.id + ".md"
+			selected.resource.body = strings.Replace(selected.resource.body, "\nmetadata:\n", "\nmetadata:\n  opencode/autoinvoke: false\n", 1)
+		}
+		if s.userRoot != "" && selected.resource.id == httpReviewID {
+			selected.resource.body = strings.Replace(httpReviewCommand, "your project instructions", "your Adam-Orchestrator instructions", 1)
 		}
 		var deps []model.ComponentID
 		for _, skill := range selected.resource.agent.Skills {
@@ -171,7 +190,7 @@ func (s Site) coreSites(cfg CoreConfig) ([]Site, error) {
 		}
 		if id == core.OrchestratorID {
 			deps = append(deps, coreRoutingID)
-			if s.project {
+			if s.production() {
 				for _, component := range adapterIDs {
 					if !slices.Contains(deps, component) {
 						deps = append(deps, component)
@@ -215,7 +234,10 @@ func (s Site) PreviewCore(cfg CoreConfig, remove bool) (CorePlan, error) {
 	if err != nil {
 		return CorePlan{}, err
 	}
-	p := CorePlan{Workspace: s.workspace, Verified: len(sites) != 0, config: cfg, remove: remove, project: s.project}
+	p := CorePlan{Workspace: s.workspace, Verified: len(sites) != 0, config: cfg, remove: remove, project: s.project, user: s.userRoot != ""}
+	if p.user {
+		p.Workspace = s.userRoot
+	}
 	for _, selected := range sites {
 		part, err := selected.previewCorePart(remove, cfg.References)
 		if err != nil {
@@ -265,6 +287,9 @@ func (s Site) PreviewCore(cfg CoreConfig, remove bool) (CorePlan, error) {
 		p.publicRoles = append(p.publicRoles, old)
 	}
 	p.checkDocumentCollision(remove)
+	if p.user && !remove {
+		s.checkUserConflicts(&p)
+	}
 	p.Lines = p.planLines()
 	return p, nil
 }
@@ -345,7 +370,7 @@ func (p CorePlan) planLines() []string {
 	if p.Conflict != "" {
 		return append(lines, "No changes allowed.")
 	}
-	if p.project && !p.remove {
+	if (p.project || p.user) && !p.remove {
 		seen := make(map[string]bool)
 		for _, part := range p.resources {
 			for _, path := range part.dirs {
@@ -356,7 +381,7 @@ func (p CorePlan) planLines() []string {
 			}
 		}
 	}
-	if p.project && p.remove {
+	if (p.project || p.user) && p.remove {
 		seen := make(map[string]bool)
 		for _, part := range p.resources {
 			if part.managed == nil {
@@ -375,7 +400,10 @@ func (p CorePlan) planLines() []string {
 	for _, phase := range corePhases {
 		lines = append(lines, phase+": "+modelLabel(cfg.modelFor(phase)))
 	}
-	if p.project {
+	if p.user {
+		lines = append(lines, "User installation. Only Adam's agent declares a model and can request its seven documentary skills.",
+			"No global instructions, document plugin, Engram access or changes to the host default. Project data stays separate.")
+	} else if p.project {
 		lines = append(lines, "Orchestration is a declared agent preference, not a session model change. No phase dispatch.",
 			"Verify: exact definitions and project ownership records. OpenCode loading and model availability are separate checks.")
 		if p.remove {

@@ -71,7 +71,8 @@ func (f nativeReferenceFixture) setup(t *testing.T, dir, menu string) (func(stri
 	step, wait := launchProjectConfigurator(t, f.bin, dir, append(append([]string{}, f.env...), "TERM=xterm-256color"), 96, 50)
 	step("", "Configure ecosystem")
 	step(menu, "Select compatible host")
-	step("\r", "To choose a different project")
+	step("\r", "Select installation destination")
+	step("p", "To choose a different project")
 	return step, wait
 }
 

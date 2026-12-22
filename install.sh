@@ -2,21 +2,23 @@
 # Install the Adam-AI executable only. Core is a separate, interactive approval.
 set -euo pipefail
 umask 077
-version=v0.1.0-preview
+version=v0.1.1-preview
 asset="adam-ai-${version}-linux-amd64.tar.gz"
 repository=github.com/Balthael/adam-ai
 # Trust anchors belong to this checkout, not to the download or a mutable "latest" URL.
-archive_sha=07449a7e4b6d4688f6338459b7ea253db9ca4354b61bf318f70368032039f53f
-binary_sha=504f6609c77b9c7cf330e85bece4c29f7079a7ef5e75d34328f70a1c09b68b9a
+archive_sha=27f0141dd69ae5625cc6a487349466540f3cd4789cd7be368eb5b5ae9448e9a2
+binary_sha=3779d88925a6bec09d9204e6e3f0446eabf903457e85b3cc4faeb030f3550cab
+previous_preview_sha=504f6609c77b9c7cf330e85bece4c29f7079a7ef5e75d34328f70a1c09b68b9a
 previous_mvp_sha=997ff603da5bd3425e8aeafc99a18e77a4a8f6b69d7fae1454f53d9def64a097
 
 fail() { printf 'Adam-AI: %s\n' "$*" >&2; exit 1; }
-usage() { printf 'Uso: ./install.sh [--local ARCHIVO.tar.gz]\n'; }
+usage() { printf 'Uso: ./install.sh [--private | --local ARCHIVO.tar.gz]\n'; }
 digest() { local line; line=$(sha256sum < "$1") || return 1; printf '%s' "${line%% *}"; }
 source_file=
+private=0
 case $# in
     0) ;;
-    1) if [[ $1 == --help ]]; then usage; exit 0; fi; usage >&2; exit 2 ;;
+    1) case $1 in --help) usage; exit 0 ;; --private) private=1 ;; *) usage >&2; exit 2 ;; esac ;;
     2) [[ $1 == --local && -f $2 ]] || fail 'Se requiere --local y un archivo existente.'
        source_file=$2 ;;
     *) usage >&2; exit 2 ;;
@@ -52,7 +54,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 if [[ -n $source_file ]]; then
     cp -- "$source_file" "$tmp/package"
-else
+elif (( private )); then
     command -v gh >/dev/null || fail 'Se necesita GitHub CLI (gh) con acceso al repositorio privado, o un paquete con --local.'
     printf '¿Permites usar tu sesión de GitHub CLI para descargar %s de %s, versión %s? [s/N]\n' \
         "$asset" "$repository" "$version" >&2
@@ -61,6 +63,11 @@ else
         GH_NO_UPDATE_NOTIFIER=1 GH_NO_EXTENSION_UPDATE_NOTIFIER=1 \
         gh release download "$version" --repo "$repository" --pattern "$asset" --output "$tmp/package" ||
         fail "No se pudo descargar $asset. Comprueba que tu cuenta tiene acceso a la prerelease, o usa --local."
+else
+    env -u GH_TOKEN -u GITHUB_TOKEN curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+        --connect-timeout 15 --max-time 180 --output "$tmp/package" \
+        "https://$repository/releases/download/$version/$asset" ||
+        fail 'Descarga anónima no disponible. Para un repositorio privado usa --private; para un archivo verificado, --local.'
 fi
 [[ $(digest "$tmp/package") == "$archive_sha" ]] || fail 'SHA-256 del paquete incorrecto; no se ha instalado.'
 # Never extract the archive tree into HOME. Stage only the already authenticated executable.
@@ -76,7 +83,7 @@ if [[ -e $target || -L $target ]]; then
         else
             action=Actualizado
         fi ;;
-        "$previous_mvp_sha") action=Actualizado ;;
+        "$previous_mvp_sha"|"$previous_preview_sha") action=Actualizado ;;
         *) fail "Ejecutable anterior no reconocido; se conserva $target. Revisa su procedencia antes de moverlo." ;;
     esac
 fi

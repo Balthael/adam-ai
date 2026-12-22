@@ -63,7 +63,7 @@ func (s Site) Apply(p Plan, approved bool) error {
 	if !approved {
 		return errors.New("cancelled; no changes")
 	}
-	if s.project {
+	if s.production() {
 		return errors.New("project changes require an approved Core plan")
 	}
 	return s.withLabLock(func() error {
@@ -91,7 +91,7 @@ func (s Site) Apply(p Plan, approved bool) error {
 }
 
 func (s Site) withSiteLock(dirs map[string]node, apply func() error) error {
-	if !s.project {
+	if !s.production() {
 		return s.withLabLock(apply)
 	}
 	fd, err := openApprovedProjectDir(s.workspace, dirs)
