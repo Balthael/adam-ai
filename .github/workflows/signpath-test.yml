@@ -47,7 +47,7 @@ jobs:
         run: ./scripts/verify-signpath-test.tests.ps1 -UnsignedDirectory "$env:RUNNER_TEMP\signpath-unsigned"
 
   signpath-test:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Gentleman-Programming/gentle-ai' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
     environment: signpath-test
     timeout-minutes: 45

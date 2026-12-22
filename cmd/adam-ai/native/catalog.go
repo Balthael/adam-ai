@@ -26,6 +26,7 @@ func Catalog() []Capability {
 		pending("template.assessment", "Template assessment", "Nuclei", "nuclei"),
 		pending("tls.assessment", "TLS assessment", "TestSSL", "testssl.sh", "testssl"),
 		pending("network.assessment", "Network assessment", "NetExec", "nxc", "netexec", "NetExec"),
+		pending("web.response.evidence", "Review operator-selected HTTP response excerpts", "Burp Suite", "burpsuite"),
 	}
 }
 

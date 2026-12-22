@@ -1,8 +1,8 @@
 # Adam-AI — instrucciones del repositorio
 
 `adam-ai.md` es la fuente de verdad del producto. Los ADR aceptados en
-`docs/decisions/` registran sus decisiones arquitectónicas. Gentle AI™ es el
-upstream y la referencia técnica del configurador, no la definición de Adam-AI.
+`docs/decisions/` registran sus decisiones arquitectónicas. Gentle AI™ es la
+base histórica del configurador, no un remoto ni la definición de Adam-AI.
 Si las fuentes discrepan, señala la contradicción antes de cambiar el producto.
 
 Comunícate exclusivamente en español. Conserva los identificadores técnicos y
@@ -26,6 +26,11 @@ permisos. Para evaluar una respuesta, usa los
 [casos sintéticos y sus criterios](cmd/adam-ai/README.md#check-the-operators-answer).
 No confundas la entrega del contrato al modelo con la calidad de su respuesta.
 El laboratorio de U7 conserva su conjunto histórico de cuatro skills.
+
+En el Core de proyecto, el [workflow HTTP](cmd/adam-ai/intake/project_core/http-evidence.md)
+añade dos procedimientos documentales: [política de transporte](cmd/adam-ai/intake/skills/adam-http-transport-review/SKILL.md)
+y [atributos de cookies](cmd/adam-ai/intake/skills/adam-cookie-attribute-review/SKILL.md).
+El [retest documental](cmd/adam-ai/intake/project_core/http-retest.md) distingue el resultado de las capturas del cierre del hallazgo. El plan instala también el atajo. No hay escáner, permisos de red ni copia manual.
 
 ## Gentle AI™ — Agent Skills Index (referencia upstream)
 

@@ -124,7 +124,7 @@ func (s Site) coreSites(cfg CoreConfig) ([]Site, error) {
 	adapter := map[model.ComponentID]resource{}
 	var adapterIDs []model.ComponentID
 	if s.project {
-		for _, r := range documentResources() {
+		for _, r := range append(documentResources(), httpReviewResources()...) {
 			id := model.ComponentID(r.id)
 			adapterIDs = append(adapterIDs, id)
 			adapter[id] = r
@@ -158,8 +158,8 @@ func (s Site) coreSites(cfg CoreConfig) ([]Site, error) {
 			selected.resource.documentProposal = s.project && id == core.OrchestratorID
 			if selected.resource.documentProposal {
 				selected.resource.contextualSkills = true
-				selected.resource.body += "\n" + projectInstructions
-				selected.resource.agent.Skills = projectSkillIDs[:]
+				selected.resource.body = projectReviewBody()
+				selected.resource.agent.Skills = append(slices.Clone(projectSkillIDs[:]), httpTransportID, cookieReviewID)
 			}
 		}
 		if err != nil {
@@ -172,7 +172,11 @@ func (s Site) coreSites(cfg CoreConfig) ([]Site, error) {
 		if id == core.OrchestratorID {
 			deps = append(deps, coreRoutingID)
 			if s.project {
-				deps = append(deps, adapterIDs...)
+				for _, component := range adapterIDs {
+					if !slices.Contains(deps, component) {
+						deps = append(deps, component)
+					}
+				}
 			} else {
 				deps = append(deps, core.AnalystID, core.ReviewerID)
 			}
@@ -218,6 +222,15 @@ func (s Site) PreviewCore(cfg CoreConfig, remove bool) (CorePlan, error) {
 			return CorePlan{}, err
 		}
 		o := part.Overview()
+		// U9 never owned a manually installed HTTP shortcut. Retain its
+		// snapshot for plan revalidation, but do not count it as a Core file
+		// to remove. Existing receipts and incomplete withdrawals fail closed.
+		if remove && selected.resource.id == httpReviewID && o.Present && !o.Managed &&
+			!part.nodes[selected.receipt()].exists() && !part.withdrawal && part.Conflict == "existing file; never adopted" {
+			part.Status, part.Conflict = "Unowned shortcut; preserve", ""
+			p.resources = append(p.resources, part)
+			continue
+		}
 		if !remove && o.Verified && !part.withdrawal && !part.migrating && part.preferenceMismatch &&
 			(part.resource.localConfig || selected.resource.id == core.OrchestratorID) {
 			part.migrating, part.Conflict = true, ""

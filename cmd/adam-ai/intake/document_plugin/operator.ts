@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 import { createHash, createHmac, timingSafeEqual } from "node:crypto"
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from "node:fs"
 import { dirname, isAbsolute, join, resolve } from "node:path"
@@ -108,27 +108,35 @@ type Reply = {
   references?: "confirmed" | "unconfirmed"; matches?: Receipt[]
 }
 
-export function startHelper(d: Binding) {
+function measuredHelper(d: Binding) {
   const fd = privateFile(d.Executable)
+  try {
+    const before = fstatSync(fd, { bigint: true })
+    if (!before.isFile() || (before.uid !== BigInt(uid!) && before.uid !== 0n) ||
+        String(before.dev) !== d.Device || String(before.ino) !== d.Inode ||
+        before.nlink !== 1n || before.size < 1n || before.size > (128n << 20n) ||
+        (before.mode & 0o6022n) || !(before.mode & 0o111n)) throw Error("Untrusted helper")
+    const hash = createHash("sha256")
+    const bytes = Buffer.alloc(65536)
+    for (let pos = 0; pos < Number(before.size);) {
+      const size = readSync(fd, bytes, 0, Math.min(bytes.length, Number(before.size) - pos), pos)
+      if (size === 0) throw Error("Helper changed")
+      hash.update(bytes.subarray(0, size))
+      pos += size
+    }
+    const after = fstatSync(fd, { bigint: true })
+    if (before.ctimeNs !== after.ctimeNs || hash.digest("hex") !== d.SHA256) throw Error("Helper changed")
+    return fd
+  } catch (error) {
+    closeSync(fd)
+    throw error
+  }
+}
+
+export function startHelper(d: Binding) {
+  const fd = measuredHelper(d)
   const child = (() => {
     try {
-      const before = fstatSync(fd, { bigint: true })
-      if (!before.isFile() || (before.uid !== BigInt(uid!) && before.uid !== 0n) ||
-          String(before.dev) !== d.Device || String(before.ino) !== d.Inode ||
-          before.nlink !== 1n || before.size < 1n || before.size > (128n << 20n) ||
-          (before.mode & 0o6022n) || !(before.mode & 0o111n)) throw Error("Untrusted helper")
-      const hash = createHash("sha256")
-      const bytes = Buffer.alloc(65536)
-      for (let pos = 0; pos < Number(before.size);) {
-        const size = readSync(fd, bytes, 0, Math.min(bytes.length, Number(before.size) - pos), pos)
-        if (size === 0) throw Error("Helper changed")
-        hash.update(bytes.subarray(0, size))
-        pos += size
-      }
-      const after = fstatSync(fd, { bigint: true })
-      if (before.ctimeNs !== after.ctimeNs || hash.digest("hex") !== d.SHA256) throw Error("Helper changed")
-      // The kernel executes the measured open inode, not another lookup of
-      // the approved path. No project, PATH or shell executable resolution.
       return spawn(`/proc/${process.pid}/fd/${fd}`, ["--document-helper"], {
         cwd: d.Workspace, shell: false, stdio: ["pipe", "pipe", "ignore"],
         env: { HOME: d.Home, XDG_STATE_HOME: d.State, XDG_DATA_HOME: d.Data },
@@ -185,5 +193,39 @@ export function startHelper(d: Binding) {
       const timer = setTimeout(() => child.kill("SIGKILL"), 500)
       child.once("close", () => clearTimeout(timer))
     },
+  }
+}
+
+export const evidenceLabel = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/
+export function responseSlot(d: Binding) {
+  const key = createHash("sha256").update(d.Workspace).digest("hex")
+  return join(d.State, "adam-ai", "projects", key, "selected-response.http")
+}
+
+// The raw response is an inherited fd, never a JS string, tool result or argument.
+export function projectCookie(id: string, name: string) {
+  if (!evidenceLabel.test(id) || !evidenceLabel.test(name)) throw Error("Invalid evidence label")
+  const d = binding()
+  const input = privateFile(responseSlot(d))
+  try {
+    const before = fstatSync(input, { bigint: true })
+    if (!before.isFile() || before.nlink !== 1n || before.uid !== BigInt(uid!) ||
+        (before.mode & 0o022n) || before.size < 1n) throw Error("Invalid response export")
+    const exe = measuredHelper(d)
+    try {
+      const r = spawnSync(`/proc/${process.pid}/fd/${exe}`, ["--burp-cookie-evidence", id, name], {
+        cwd: d.Workspace, env: {}, stdio: [input, "pipe", "ignore"], encoding: "utf8", timeout: 2000, maxBuffer: 1024,
+      })
+      const prefix = `${id}: Set-Cookie: ${name}=[redacted]`
+      const line = r.stdout?.replace(/\n$/, "")
+      if (r.status !== 0 || !line?.startsWith(prefix) || before.ctimeNs !== fstatSync(input, { bigint: true }).ctimeNs ||
+          !/^(?:; (?:Secure|HttpOnly|Partitioned|(?:Path|Domain|SameSite|Max-Age|Expires|Priority)=\[redacted\]))*$/i
+            .test(line.slice(prefix.length)) || /[\r\n]/.test(line)) throw Error("No safe projection")
+      return line
+    } finally {
+      closeSync(exe)
+    }
+  } finally {
+    closeSync(input)
   }
 }

@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Install the Adam-AI executable only. Core is a separate, interactive approval.
+set -euo pipefail
+umask 077
+version=v0.1.0-preview
+asset="adam-ai-${version}-linux-amd64.tar.gz"
+repository=github.com/Balthael/adam-ai
+# Trust anchors belong to this checkout, not to the download or a mutable "latest" URL.
+archive_sha=07449a7e4b6d4688f6338459b7ea253db9ca4354b61bf318f70368032039f53f
+binary_sha=504f6609c77b9c7cf330e85bece4c29f7079a7ef5e75d34328f70a1c09b68b9a
+previous_mvp_sha=997ff603da5bd3425e8aeafc99a18e77a4a8f6b69d7fae1454f53d9def64a097
+
+fail() { printf 'Adam-AI: %s\n' "$*" >&2; exit 1; }
+usage() { printf 'Uso: ./install.sh [--local ARCHIVO.tar.gz]\n'; }
+digest() { local line; line=$(sha256sum < "$1") || return 1; printf '%s' "${line%% *}"; }
+source_file=
+case $# in
+    0) ;;
+    1) if [[ $1 == --help ]]; then usage; exit 0; fi; usage >&2; exit 2 ;;
+    2) [[ $1 == --local && -f $2 ]] || fail 'Se requiere --local y un archivo existente.'
+       source_file=$2 ;;
+    *) usage >&2; exit 2 ;;
+esac
+[[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || fail 'Plataforma no compatible; se requiere Linux amd64 (x86_64).'
+[[ ${HOME:-} == /* && -d $HOME && $(realpath -e -- "$HOME") == "$HOME" ]] || fail 'HOME debe ser una ruta absoluta sin enlaces simbólicos.'
+bin=$HOME/.local/bin
+target=$bin/adam-ai
+review_bin_mode=0
+for dir in "$HOME" "$HOME/.local" "$bin"; do
+    [[ ! -L $dir ]] || fail "Destino con enlace simbólico: $dir"
+    if [[ ! -e $dir ]]; then mkdir -m 700 -- "$dir"; fi
+    [[ -d $dir && -O $dir ]] || fail "Se requiere un directorio propio: $dir"
+    mode=$(stat -c '%a' -- "$dir")
+    if [[ $dir == "$bin" && $mode == 775 && $(stat -c '%a' -- "$HOME/.local") == 700 ]]; then
+        # Common on Linux with private user groups. Core still needs a non-writable parent.
+        review_bin_mode=1
+    elif (( (8#$mode & 0022) != 0 )); then
+        fail "Directorio escribible por terceros: $dir. Revisa los permisos antes de instalar."
+    fi
+done
+# Serialize cooperating installers without leaving a lockfile or changing a profile.
+exec 9<"$bin"
+flock -x 9
+tmp=$(mktemp -d -- "$HOME/.local/.adam-download.XXXXXXXX")
+ready=
+cleanup() {
+    rm -rf -- "$tmp"
+    if [[ -n $ready ]]; then rm -f -- "$ready"; fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+if [[ -n $source_file ]]; then
+    cp -- "$source_file" "$tmp/package"
+else
+    command -v gh >/dev/null || fail 'Se necesita GitHub CLI (gh) con acceso al repositorio privado, o un paquete con --local.'
+    printf '¿Permites usar tu sesión de GitHub CLI para descargar %s de %s, versión %s? [s/N]\n' \
+        "$asset" "$repository" "$version" >&2
+    read -r answer && [[ $answer == s || $answer == S ]] || fail 'Sin autorización: no se ha contactado GitHub.'
+    env -u GH_TOKEN -u GITHUB_TOKEN -u GH_DEBUG GH_HOST=github.com GH_PROMPT_DISABLED=1 \
+        GH_NO_UPDATE_NOTIFIER=1 GH_NO_EXTENSION_UPDATE_NOTIFIER=1 \
+        gh release download "$version" --repo "$repository" --pattern "$asset" --output "$tmp/package" ||
+        fail "No se pudo descargar $asset. Comprueba que tu cuenta tiene acceso a la prerelease, o usa --local."
+fi
+[[ $(digest "$tmp/package") == "$archive_sha" ]] || fail 'SHA-256 del paquete incorrecto; no se ha instalado.'
+# Never extract the archive tree into HOME. Stage only the already authenticated executable.
+tar -xzOf "$tmp/package" -- adam-ai > "$tmp/adam-ai"
+[[ $(digest "$tmp/adam-ai") == "$binary_sha" ]] || fail 'SHA-256 del ejecutable incorrecto.'
+chmod 700 "$tmp/adam-ai"
+action=Instalado
+if [[ -e $target || -L $target ]]; then
+    [[ -f $target && ! -L $target && -O $target ]] || fail "Destino no válido; se conserva $target"
+    case $(digest "$target") in
+        "$binary_sha") if [[ -x $target ]] && (( (8#$(stat -c '%a' -- "$target") & 0022) == 0 )); then
+            action='Ya instalado'
+        else
+            action=Actualizado
+        fi ;;
+        "$previous_mvp_sha") action=Actualizado ;;
+        *) fail "Ejecutable anterior no reconocido; se conserva $target. Revisa su procedencia antes de moverlo." ;;
+    esac
+fi
+if (( review_bin_mode )) && [[ $(stat -c '%a' -- "$bin") == 775 ]]; then
+    printf '%s\n' "Core requiere que el directorio personal $bin no permita escritura de grupo." \
+        '¿Permites cambiar solo ese directorio de 775 a 755 (chmod g-w), sin tocar su contenido? [s/N]' >&2
+    read -r answer && [[ $answer == s || $answer == S ]] || fail 'Sin autorización: no se cambió el directorio ni el ejecutable.'
+    chmod g-w -- "$bin"
+fi
+if [[ $action != 'Ya instalado' ]]; then
+    # Commit on the target filesystem even if ~/.local/bin is a separate mount.
+    ready=$(mktemp -- "$bin/.adam-install.XXXXXXXX")
+    install -m 700 -- "$tmp/adam-ai" "$ready"
+    mv -Tf -- "$ready" "$target"
+    ready=
+fi
+printf '%s: Adam-AI %s en %s\n' "$action" "$version" "$target"
+case ":${PATH:-}:" in
+    *":$bin:"*) if [[ $(command -v adam-ai || :) != "$target" ]]; then
+        printf 'Otro adam-ai tiene prioridad en PATH. Usa %s o antepón ~/.local/bin a PATH.\n' "$target"
+    fi ;;
+    *) printf '%s\n' 'Para ejecutar adam-ai, añade ~/.local/bin a PATH: export PATH="$HOME/.local/bin:$PATH"' ;;
+esac

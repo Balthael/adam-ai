@@ -17,6 +17,11 @@ will not fix those paths.
 
 ## Install or remove project definitions
 
+**Burp is optional.** On the project configuration screen, press **I** for
+the [Burp MCP preparation guide](examples/http-evidence-review/burp-mcp-preparation.md)
+or **Enter** to review the Core plan as usual. The guide is informational:
+it does not install an extension, register a server or grant tool access.
+
 1. Open **Configure ecosystem**. Select **OpenCode** and confirm the current
    project as the destination. To use a different project, start Adam there.
 2. Keep **Host default**, or import model metadata and choose a common model
@@ -36,6 +41,18 @@ installation**, then review and approve **Remove**. Adam preserves foreign
 files, even if their bytes match its definitions, and refuses modified or
 replaced owned files. User instructions, evidence, memory, and OpenCode
 configuration (including `default_agent`) are not changed.
+
+To review a selected HTTP response or compare two captures, ask Adam-Orchestrator
+in ordinary language. Project Core installs the [HTTP evidence workflow](examples/http-evidence-review/README.md),
+its specialist skills and its optional shortcut in the same approved plan.
+Ask for a retest and a finding draft to connect a before/after pair to its
+criterion, recommendation and next check. Adam reviews only supplied excerpts;
+the operator decides whether to record or close the finding.
+For a retest alone, expect a verdict and evidence IDs rather than a report.
+Missing administrative fields do not block documentary review or grant scope.
+The [Burp example](examples/http-evidence-review/README.md#use-an-existing-burp-response)
+shows how to prepare one redacted cookie field from a saved response in the
+session palette. No configurator command or live connection to Burp is needed.
 
 An intact installation from the previous configurator can be upgraded under
 the same approved Core plan. Adam checks the old definition and ownership
@@ -164,8 +181,9 @@ an existing session's selected model. Other preferences do not dispatch work.
 
 | Location | Contents |
 | --- | --- |
-| `.opencode/agents/adam-orchestrator.md` | One primary agent; deny all tools except the inert document proposal and native `skill` for five exact Core IDs |
-| `.opencode/skills/` | Engagement Intake, Scope Handling, Evidence Handling, Hypothesis Handling, and Finding Review |
+| `.opencode/agents/adam-orchestrator.md` | One primary agent; deny all tools except the inert document proposal and native `skill` for five base and two HTTP IDs |
+| `.opencode/skills/` | Five Core procedures, HTTP Transport Review and Cookie Attribute Review |
+| `.opencode/commands/adam-review-http-evidence.md` | Optional chat shortcut for the same managed HTTP evidence workflow |
 | `.opencode/plugins/adam-document/` | Project-only proposal registration and local operator dialogs |
 | `$XDG_STATE_HOME/adam-ai/projects/<path-hash>/` | Private preferences, helper binding, and ownership receipts for this absolute project path (`XDG_STATE_HOME` defaults to `$HOME/.local/state`) |
 | `$XDG_DATA_HOME/adam-ai/projects/<path-hash>/adam-evidence-memory-v1/<engagement>/data/` | Optional private reference database (`XDG_DATA_HOME` defaults to `$HOME/.local/share`) |
@@ -186,9 +204,11 @@ part of the conversation. There is no fallback to `read` or another loader.
 The permission selects an ID, not a signed file: use a trusted project and
 host configuration, without competing definitions for a Core ID.
 
-An existing four-skill installation or five-skill installation without
-the loading permission can be updated through the same approved
-plan, or removed without updating first.
+Recognized four- or five-skill installations, including U9, can be updated
+through the same approved plan, or removed without updating first. A manually
+copied `.opencode/commands/adam-review-http-evidence.md` blocks installation
+or update, even if its bytes match. Withdrawal leaves that unowned shortcut
+in place and removes only verified, owned resources.
 
 If a four-skill installation already has an **unowned** file at
 `.opencode/skills/adam-scope-handling/SKILL.md`, both update and removal stop

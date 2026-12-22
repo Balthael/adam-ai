@@ -20,10 +20,10 @@ func (f setupFlow) actions() []string {
 		return []string{"Enter Use this destination", "Esc Cancel"}
 	case "core-start":
 		if f.agents.selectProject != nil {
-			return []string{"Enter Review plan", "M Common model", "P Phase preferences", "C Import models", "E Toggle Engram", "Esc Back"}
+			return []string{"Enter Review plan", "M Common model", "P Phase preferences", "C Import models", "E Toggle Engram", "I Burp MCP guide", "Esc Back"}
 		}
 		return []string{"Enter Review plan", "M Common model", "P Phase preferences", "Esc Back"}
-	case "core-catalog":
+	case "core-catalog", "burp-preparation":
 		return []string{"Esc Back"}
 	case "core-phases", "core-model":
 		return []string{"↑↓ Choose", "Enter Select", "Esc Back"}

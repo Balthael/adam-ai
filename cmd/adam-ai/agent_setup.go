@@ -237,7 +237,7 @@ func (f *setupFlow) corePlan(p setupPlan, remove, confirm bool) {
 	if a.selectProject != nil {
 		private = "Internal roles are not installed or dispatched."
 		skills = "Core skills: Engagement Intake, Scope Handling, Evidence Handling, Hypothesis Handling, Finding Review."
-		access = "Tools: native skill (five Core IDs only); inert document proposals only. No delegation."
+		access = "Tools: native skill (five Core + two HTTP IDs only); inert document proposals only. No delegation."
 		memory = "Engram references: " + a.referenceStatus() + " for future confirmations only."
 		if remove {
 			memory = "Engram reference access stops. Stored references stay in place."
@@ -253,7 +253,9 @@ func (f *setupFlow) corePlan(p setupPlan, remove, confirm bool) {
 		"No external connections, model calls or transfers. No usage charge.",
 		access)
 	if a.selectProject != nil {
-		f.lines = append(f.lines, "Unmanaged resources and host default are preserved.")
+		f.lines = append(f.lines, "HTTP Evidence Review: transport policy, cookie attributes and before/after comparison.",
+			"Natural-language requests or /adam-review-http-evidence. No live HTTP requests.",
+			"Unmanaged resources and host default are preserved.")
 	}
 	f.lines = append(f.lines, "Backup and rollback apply to owned installation data only.")
 	if !remove {
@@ -313,6 +315,19 @@ func (f *setupFlow) coreKey(key string) bool {
 		f.coreHome()
 	case "core-start":
 		switch key {
+		case "i":
+			if a.selectProject == nil {
+				return false
+			}
+			f.show("burp-preparation", "Burp Suite MCP  /  Preparation guide",
+				"Pending: Adam does not install or connect this optional integration. Core needs no Burp installation.",
+				"Installation: PortSwigger's extension runs inside Burp Suite. Its build requires java and jar on PATH.",
+				"Activation: loading the extension can start the server (Enabled defaults to true). Leave it unloaded for preparation.",
+				"OpenCode: this guide does not register a server or edit existing settings.",
+				"Agent permissions: no grant or Scope change. Approving history access does not restrict it to one redacted field.",
+				"For the Kali check, record the Burp version, extension version and Enabled state separately. Mark unknowns pending.",
+				"Work now: ask Adam about HttpOnly with a redacted Set-Cookie field, or HSTS with the scheme and selected header.",
+				"Upstream: PortSwigger/mcp-server on GitHub. No connection has been tested by this guide.")
 		case "e":
 			if a.selectProject == nil {
 				return false
@@ -333,7 +348,7 @@ func (f *setupFlow) coreKey(key string) bool {
 		default:
 			return false
 		}
-	case "core-catalog":
+	case "core-catalog", "burp-preparation":
 		if key != "back" {
 			return false
 		}

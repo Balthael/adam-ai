@@ -12,7 +12,8 @@ func TestManageToolStatusIsPassive(t *testing.T) {
 		t.Fatal("missing passive diagnostics")
 	}
 	text := strings.Join(f.lines, "\n")
-	if strings.Count(text, "not installed in PATH") != 6 || strings.Count(text, "Adapter pending") != 5 {
+	if !strings.Contains(text, "Burp Suite: not installed in PATH; Adapter pending; compatibility not verified") ||
+		strings.Count(text, "not installed in PATH") != 7 || strings.Count(text, "Adapter pending") != 6 {
 		t.Fatal(text)
 	}
 	t.Log("\n" + text)

@@ -34,6 +34,7 @@ func TestOrchestratorSkillPolicyPerGeneration(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			r := s.resource
+			r.agent.Skills = projectSkillIDs[:]
 			r.documentProposal, r.contextualSkills = tt.proposal, tt.contextual
 			def := r.content("")
 			if !strings.Contains(def, tt.limit) || strings.Count(def, `"effect":"allow"`) != tt.exceptions ||

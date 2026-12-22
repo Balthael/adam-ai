@@ -138,7 +138,7 @@ func TestProjectOwnershipAndIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, err := filepath.Glob(state + "/adam-ai/projects/*/*")
-	if err != nil || len(files) != 14 { // 12 receipts, preferences and the private document binding
+	if err != nil || len(files) != 17 { // 15 receipts, preferences and the private document binding
 		t.Fatalf("unexpected per-project state: %v %v", files, err)
 	}
 	if p := projectPlan(t, two, intake.CoreConfig{}, true); p.Managed || p.Present || p.Changes() {
@@ -222,7 +222,7 @@ func TestProjectDocumentAdapterInCore(t *testing.T) {
 	}
 	body := projectBytes(t, project+"/"+orchestratorPath)
 	permissions := `permissions: [{"action":"*","resource":"*","effect":"deny"},{"action":"adam_propose_document","resource":"proposal","effect":"allow"}`
-	for _, id := range []string{"adam-engagement-intake", "adam-scope-handling", "adam-evidence-handling", "adam-hypothesis-handling", "adam-finding-review"} {
+	for _, id := range []string{"adam-engagement-intake", "adam-scope-handling", "adam-evidence-handling", "adam-hypothesis-handling", "adam-finding-review", "adam-http-transport-review", "adam-cookie-attribute-review"} {
 		permissions += `,{"action":"skill","resource":"` + id + `","effect":"allow"}`
 	}
 	permissions += "]\n"
@@ -437,12 +437,15 @@ func TestProjectConfinementAndConservativeWithdrawal(t *testing.T) {
 		removeExpected(adapter+"/"+file, 0600)
 	}
 	removeExpected(state+"/adam-document-binding.json", 0600)
+	removeExpected(state+"/adam-review-http-evidence.json", 0600)
+	removeExpected("project/.opencode/commands", fs.ModeDir|0700)
+	removeExpected("project/.opencode/commands/adam-review-http-evidence.md", 0600)
 	primary := projectBytes(t, project+"/"+orchestratorPath)
-	if strings.Count(primary, "## Working with the operator") != 1 || strings.Count(primary, `"effect":"allow"`) != 6 ||
+	if strings.Count(primary, "## Working with the operator") != 1 || strings.Count(primary, `"effect":"allow"`) != 8 ||
 		!strings.Contains(primary, `{"action":"adam_propose_document","resource":"proposal","effect":"allow"}`) {
 		t.Fatal("expected one contract and only the scoped project permissions")
 	}
-	for _, skill := range []string{"adam-engagement-intake", "adam-scope-handling", "adam-evidence-handling", "adam-hypothesis-handling", "adam-finding-review"} {
+	for _, skill := range []string{"adam-engagement-intake", "adam-scope-handling", "adam-evidence-handling", "adam-hypothesis-handling", "adam-finding-review", "adam-http-transport-review", "adam-cookie-attribute-review"} {
 		dir := "project/.opencode/skills/" + skill
 		removeExpected(dir, fs.ModeDir|0700)
 		removeExpected(dir+"/SKILL.md", 0600)

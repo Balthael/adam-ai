@@ -9,7 +9,7 @@ Antes de realizar cambios arquitectónicos importantes:
 1. revisa estas instrucciones;
 2. revisa los ADR aceptados;
 3. revisa el estado real del repositorio;
-4. revisa la base upstream de Gentle-AI cuando corresponda;
+4. consulta la revisión histórica de Gentle-AI cuando necesites explicar una derivación;
 5. señala contradicciones;
 6. no redefinas silenciosamente el producto.
 
@@ -83,11 +83,9 @@ Principios centrales:
 
 ---
 
-# 2. GENTLE-AI COMO BASE UPSTREAM
+# 2. GENTLE-AI COMO BASE HISTÓRICA
 
-Gentle-AI será utilizado como **base técnica principal del configurador**.
-
-Adam-AI puede partir de un fork o derivación mantenida de:
+Adam-AI es un proyecto independiente. Su configurador deriva de:
 
 `Gentleman-Programming/gentle-ai`
 
@@ -129,9 +127,9 @@ según su utilidad para Adam-AI.
 
 ---
 
-# 3. UPSTREAM DISCIPLINE
+# 3. PROCEDENCIA Y REMOTO DEL PROYECTO
 
-Adam-AI debe conservar una relación auditable con Gentle-AI upstream.
+Adam-AI conserva el historial de origen y la atribución de Gentle-AI.
 
 Registrar como mínimo:
 
@@ -143,17 +141,9 @@ Registrar como mínimo:
 - divergencias;
 - licencias aplicables.
 
-No hacer merges automáticos desde upstream.
-
-Todo cambio upstream debe revisarse antes de integrarse.
-
-Mantener, cuando sea viable:
-
-`upstream = Gentleman-Programming/gentle-ai`
-
-como referencia técnica separada del repositorio principal de Adam-AI.
-
-Adam-AI debe poder evolucionar independientemente aunque conserve la posibilidad de portar mejoras relevantes desde Gentle-AI.
+El único remoto del proyecto es `origin = https://github.com/Balthael/adam-ai.git`.
+No configurar `upstream` ni sincronizaciones con Gentle-AI. La procedencia se
+documenta en el historial Git, las licencias y los avisos de atribución.
 
 ---
 
@@ -1439,7 +1429,7 @@ Una autorización para desarrollar NO equivale a autorización para publicar.
 
 Prioridad inmediata:
 
-1. establecer base Gentle-AI upstream;
+1. preservar la procedencia de la base histórica Gentle-AI;
 2. limpiar branding y dominio development;
 3. conservar configurator/TUI;
 4. conservar Host Adapter architecture;
@@ -1507,7 +1497,7 @@ No priorizar:
 Decisiones vigentes:
 
 - Adam-AI es un ecosystem configurator para pentesting autorizado.
-- Gentle-AI es la base técnica/upstream principal del configurador.
+- Gentle-AI es la base histórica del configurador, no un remoto de seguimiento.
 - Adam-AI tendrá identidad y dominio propios.
 - Multi-host desde arquitectura.
 - OpenCode es el primer Host de desarrollo/aceptación.

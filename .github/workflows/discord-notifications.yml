@@ -12,7 +12,7 @@ permissions: {}
 jobs:
   release:
     name: Notify Discord of release
-    if: ${{ github.event_name == 'release' }}
+    if: ${{ github.repository == 'Gentleman-Programming/gentle-ai' && github.event_name == 'release' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -64,7 +64,7 @@ jobs:
 
   issues:
     name: Notify Discord of issue event
-    if: ${{ github.event_name == 'issues' }}
+    if: ${{ github.repository == 'Gentleman-Programming/gentle-ai' && github.event_name == 'issues' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

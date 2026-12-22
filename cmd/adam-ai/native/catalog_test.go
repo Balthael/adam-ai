@@ -13,17 +13,20 @@ func TestPassiveDiscovery(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
 	marker := filepath.Join(dir, "ran")
-	for _, name := range []string{"curl", "netexec"} {
+	for _, name := range []string{"curl", "netexec", "burpsuite"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n: > '"+marker+"'\n"), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	a, b := Discover(context.Background()), Discover(context.Background())
-	if len(a) != 6 || !reflect.DeepEqual(a, b) {
+	if len(a) != 7 || !reflect.DeepEqual(a, b) {
 		t.Fatalf("unstable inventory: %#v", a)
 	}
 	for _, item := range a {
-		want := item.Provider == "curl" || item.Provider == "NetExec"
+		want := item.Provider == "curl" || item.Provider == "NetExec" || item.Provider == "Burp Suite"
+		if item.Provider == "Burp Suite" && (item.Operation != "none" || item.Permission != "none" || item.Approval != "Not approvable") {
+			t.Fatal("detecting Burp must not offer an operation")
+		}
 		if item.Detected != want || item.Compatibility != "not verified" || item.Available ||
 			item.Pending != (item.Provider != "curl") {
 			t.Fatalf("%+v", item)

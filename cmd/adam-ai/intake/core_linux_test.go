@@ -168,7 +168,8 @@ func TestProjectFourSkillConflictsPreserveTree(t *testing.T) {
 func oldWithProjectContract(model string, s Site) string {
 	s.resource.documentProposal = true
 	s.resource.contextualSkills = true
-	s.resource.body += "\n" + projectInstructions
+	s.resource.agent.Skills = append([]string{"adam-engagement-intake", "adam-scope-handling", "adam-evidence-handling", "adam-hypothesis-handling", "adam-finding-review"}, httpTransportID, cookieReviewID)
+	s.resource.body = projectReviewBody()
 	return s.resource.content(model)
 }
 
@@ -199,7 +200,7 @@ func TestProjectFiveSkillPolicyUpgradeAndWithdrawal(t *testing.T) {
 			if !remove {
 				b, err := os.ReadFile(old.target())
 				if err != nil || !strings.Contains(string(b), `model: "fixture/prior#low"`) ||
-					strings.Count(string(b), `"action":"skill"`) != 5 {
+					strings.Count(string(b), `"action":"skill"`) != 7 {
 					t.Fatalf("updated generation missing model or skill rules: %v", err)
 				}
 				coreApply(t, s, corePreview(t, s, CoreConfig{}, true))

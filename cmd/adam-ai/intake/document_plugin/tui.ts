@@ -1,6 +1,6 @@
 import { Plugin } from "@opencode/plugin/tui"
 import { createEffect, createRoot } from "solid-js"
-import { agent, binding, directory, emptyProposalInput, proofTime, receiptID, sha256, startHelper, tool } from "./operator.ts"
+import { agent, binding, directory, emptyProposalInput, evidenceLabel, projectCookie, proofTime, receiptID, responseSlot, sha256, startHelper, tool } from "./operator.ts"
 
 const lifetime = 120_000
 const title = "Adam document association"
@@ -119,6 +119,31 @@ export default Plugin.define({
       }
     }
 
+    async function prepareHTTP() {
+      const v = observe()
+      if (active || !v || v.agent !== agent) return
+      const flow = start(v, Date.now() + lifetime)
+      try {
+        const slot = responseSlot(binding())
+        const read = await flow.ask(() => dialog.confirm({ title: "Local response export",
+          message: `Save only the selected raw HTTP/1.x response here:\n${slot}\nThe export may contain secrets and stays on disk. Read its headers locally? Nothing will be sent.`,
+          label: { confirm: "Select field", cancel: "Cancel" } }))
+        if (read !== true) return
+        const id = await flow.ask(() => dialog.prompt({ title: "Evidence ID", description: "A non-secret label for this response." }))
+        if (!id || !evidenceLabel.test(id)) return
+        const name = await flow.ask(() => dialog.prompt({ title: "Cookie name", description: "Enter the name only, never the value." }))
+        if (!name || !evidenceLabel.test(name)) return
+        const text = projectCookie(id, name)
+        await flow.ask(() => dialog.alert({ title: "Redacted HTTP evidence",
+          message: `${text}\nCopy only this line into your draft to share it. Nothing was sent.` }))
+      } catch {
+        await flow.ask(() => dialog.alert({ title: "Evidence unavailable",
+          message: "Check the private export, cookie name and installation. No response was sent." }))
+      } finally {
+        flow.finish()
+      }
+    }
+
     async function run(mode: "associate" | "initialize" | "verify") {
       if (active) return
       const v = observe()
@@ -219,6 +244,7 @@ export default Plugin.define({
     const unbind = ctx.keymap.layer(() => ({
       mode: "global",
       commands: [
+        { id: "adam.document.http-draft", title: "Prepare redacted HTTP evidence", palette: true, run: prepareHTTP },
         { id: "adam.document.associate", title: "Associate Adam document", palette: true, run: () => run("associate") },
         { id: "adam.document.initialize", title: "Initialize Adam demo draft", palette: true, run: () => run("initialize") },
         { id: "adam.document.verify", title: "Verify Adam document receipt", palette: true, run: () => run("verify") },

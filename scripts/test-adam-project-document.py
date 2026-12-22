@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import runpy
 import secrets
+import shutil
 import signal
 import subprocess
 import sys
@@ -23,9 +24,13 @@ OFFER = "Document association requested. Nothing has been selected or saved."
 FIXTURE = "Synthetic inventory card. Local demonstration only.\n"
 FIXTURE_SHA256 = hashlib.sha256(FIXTURE.encode()).hexdigest()
 CORE_SKILLS = {"adam-" + suffix for suffix in (
-    "engagement-intake", "scope-handling", "evidence-handling", "hypothesis-handling", "finding-review")}
+    "engagement-intake", "scope-handling", "evidence-handling", "hypothesis-handling", "finding-review",
+    "http-transport-review", "cookie-attribute-review")}
 FOREIGN_SKILL = "operator-note"
 MISSING_SKILL = "fixture-missing"
+HTTP_ACTION = "Prepare redacted HTTP evidence"
+HTTP_PROMPT = "Revisa HttpOnly en la respuesta guardada."
+HTTP_FIELD = "R1: Set-Cookie: sid=[redacted]; HttpOnly"
 
 
 class FixedProvider:
@@ -42,6 +47,9 @@ class FixedProvider:
         self.prompts = self.proposals | {"foreign", "text", "cross", "after"}
 
     def reply(self, body):
+        if any(m["role"] == "user" and HTTP_PROMPT in str(m["content"]) for m in body["messages"]):
+            latest = next(m for m in reversed(body["messages"]) if m["role"] == "user")
+            return {"content": "Evidence received." if HTTP_FIELD in str(latest["content"]) else HTTP_ACTION}
         if any(t["function"]["name"] == "skill" for t in body.get("tools", [])):
             for sid in CORE_SKILLS | {FOREIGN_SKILL, MISSING_SKILL}:
                 if any(m["role"] == "user" and f"Documentary check: {sid}." in str(m["content"])
@@ -215,7 +223,7 @@ def export_reference(database, evidence):
     }
 
 
-def inside(long, references):
+def inside(long, references, http_draft=False):
     if references:
         signal.alarm(145)
     assert Path.cwd() == Path("/workspace") and os.environ["HOME"] == "/fixture-home"
@@ -260,7 +268,15 @@ def inside(long, references):
         before = config.read_bytes()
         foreign_before = identity(foreign), identity(config)
         agent = Path(".opencode/agents/adam-orchestrator.md")
-        if old:
+        binary = "/adam-ai"
+        if old and http_draft:
+            binary = "/fixture-home/adam-ai"
+            shutil.copyfile("/previous", binary)
+            os.chmod(binary, 0o700)
+            subprocess.run([binary], check=True)
+            prior_agent = agent.read_bytes()
+            shutil.copyfile("/adam-ai", binary)
+        elif old:
             cases = [[], ["preview"], ["--help"], ["--version"], ["install"]]
             for args in cases:
                 before_cli, after_cli = (subprocess.run([exe, *args], stdin=subprocess.DEVNULL, capture_output=True)
@@ -274,7 +290,41 @@ def inside(long, references):
                 assert agent.is_file() and TOOL not in agent.read_text()
                 assert not Path(".opencode/plugins/adam-document").exists()
                 (out / "old-verified.txt").write_text("Previous configurator installed deny-all Adam without an adapter.\n")
-        subprocess.run(["/adam-ai"], check=True)
+        subprocess.run([binary], check=True)
+        if http_draft:
+            if old:
+                assert agent.read_bytes() == prior_agent
+            env = {**os.environ, "MODELS_DEV_API_URL": endpoint + "/catalog/api.json"}
+            slot = scope_dir(state, Path.cwd()) / "selected-response.http"
+            fixture = Path.home() / "original.http"
+            fixture.write_bytes(b"HTTP/1.1 200 OK\r\nSet-Cookie: sid=SECRET_COOKIE; HttpOnly\r\n"
+                                b"X-Private: SECRET_HEADER\r\n\r\nSECRET_BODY")
+            slot.symlink_to(fixture)
+            def record_count():
+                (out / "calls.tmp").write_text(str(len(requests)))
+                (out / "calls.tmp").replace(out / "calls")
+            stop = threading.Event()
+            def monitor():
+                while not stop.is_set():
+                    if slot.is_symlink() and (out / "use-regular-file").exists():
+                        slot.unlink()
+                        slot.write_bytes(fixture.read_bytes())
+                    record_count()
+                    stop.wait(.04)
+            observer = threading.Thread(target=monitor)
+            observer.start()
+            try:
+                subprocess.run(["/opencode", "--standalone"], env=env, check=True)
+            finally:
+                stop.set()
+                observer.join()
+            transcript = json.dumps(requests, ensure_ascii=False)
+            assert all(x not in transcript for x in ("SECRET_COOKIE", "SECRET_HEADER", "SECRET_BODY", str(slot)))
+            assert any(m["role"] == "user" and "Draft: " + HTTP_FIELD in lib["message_text"](m["content"])
+                       for r in requests for m in r["messages"])
+            assert not failures and config.read_bytes() == before
+            assert slot.read_bytes() == fixture.read_bytes()
+            return
         if references:
             subprocess.run(["/adam-ai"], check=True)  # Cancel once, then enable in the installed project.
         assert TOOL in agent.read_text() and config.read_bytes() == before
@@ -325,7 +375,7 @@ export default Plugin.define({id:"fixture.document-observer",async setup(ctx) {
             assert observed == [rejected] + [completed] * (len(fixed.proposals) - 1), "Unexpected proposal outcomes"
             checks = provider_boundary(requests, state, data)
             checks["contract_only_for_selected_adam"] = fixed.contract_seen == {"text": True, "foreign": False}
-            checks["project_catalog_one_primary_five_skills"] = project_catalog(env, requests, lib["message_text"])
+            checks["project_catalog_one_primary_seven_skills"] = project_catalog(env, requests, lib["message_text"])
             assert not failures and (identity(foreign), identity(config)) == foreign_before
             (out / "host-result.json").write_text(json.dumps(checks) + "\n")
             assert all(checks.values()), checks
@@ -390,7 +440,9 @@ def reference_roundtrip(data, out, env):
     }) + "\n")
 
 
-def outside(opencode, adam, out, previous=None, *, long=False, references=False):
+def outside(opencode, adam, out, previous=None, *, long=False, references=False, http_draft=False):
+    if http_draft:
+        os.umask(0o077)
     import gi
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
@@ -416,6 +468,8 @@ def outside(opencode, adam, out, previous=None, *, long=False, references=False)
     cmd += ["--", "/usr/bin/python3", "-IB", "/driver.py", "--inside"]
     if long:
         cmd.append("--long")
+    if http_draft:
+        cmd.append("--http-draft")
     if references:
         cmd.append("--references")
 
@@ -559,6 +613,44 @@ def outside(opencode, adam, out, previous=None, *, long=False, references=False)
         if previous and not references:
             configure()
         configure()
+        if http_draft:
+            wait("operator-control")
+            select_adam()
+            send(HTTP_PROMPT + "\r", HTTP_ACTION)
+            send("Draft: ")
+            before = (out / "calls").read_bytes()
+            palette(HTTP_ACTION, "Local response export")
+            send("\x1b")
+            wait("Draft:")
+            assert HTTP_FIELD not in screen()
+            palette(HTTP_ACTION, "Local response export")
+            send("\r", "Evidence ID")
+            send("R1\r", "Cookie name")
+            send("sid\r", "Evidence unavailable")
+            assert HTTP_FIELD not in screen()
+            send("\x1b")
+            (out / "use-regular-file").touch()
+            palette(HTTP_ACTION, "Local response export")
+            send("\r", "Evidence ID")
+            send("R1\r", "Cookie name")
+            send("sid\r", "Redacted HTTP evidence")
+            wait(HTTP_FIELD)
+            excerpt = re.search(re.escape(HTTP_FIELD), screen()).group(0)
+            assert not any(secret in screen() for secret in ("SECRET_COOKIE", "SECRET_HEADER", "SECRET_BODY"))
+            send("\x1b")
+            # Emulate the operator pasting only the displayed line.
+            send("\x1b[200~" + excerpt + "\x1b[201~", "Draft: " + HTTP_FIELD)
+            assert (out / "calls").read_bytes() == before, "Local preview or paste contacted the provider"
+            send("\r", "Evidence received.")
+            palette("Exit", None)
+            for _ in range(120):
+                pump()
+                if exits:
+                    break
+                time.sleep(.05)
+            assert exits == [0], exits
+            print("Native TUI: cancel, local redacted preview, operator paste and explicit send verified.")
+            return
         native_ready = False
         if references:
             native_ready = json.loads((out / "sandbox-prerequisites.json").read_text())["native_ready"]
@@ -689,15 +781,17 @@ def outside(opencode, adam, out, previous=None, *, long=False, references=False)
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--inside"]:
-        inside(long="--long" in sys.argv, references="--references" in sys.argv)
+        inside(long="--long" in sys.argv, references="--references" in sys.argv, http_draft="--http-draft" in sys.argv)
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("--long", action="store_true", help="also wait 125 seconds for a displayed approval to expire")
         parser.add_argument("--references", action="store_true", help="exercise the project policy with the supplied Linuxbrew Engram")
+        parser.add_argument("--http-draft", action="store_true", help="only exercise the redacted HTTP draft; no document association")
         parser.add_argument("opencode", type=Path)
         parser.add_argument("adam", type=Path)
         parser.add_argument("output", type=Path, help="existing private output directory")
         parser.add_argument("previous", type=Path, nargs="?")
         args = parser.parse_args()
         outside(args.opencode.resolve(strict=True), args.adam.resolve(strict=True), args.output.resolve(strict=True),
-                 args.previous.resolve(strict=True) if args.previous else None, long=args.long, references=args.references)
+                 args.previous.resolve(strict=True) if args.previous else None, long=args.long, references=args.references,
+                 http_draft=args.http_draft)

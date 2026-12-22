@@ -30,8 +30,7 @@ var projectInstructions string
 //go:embed legacy/project-core-t5.md
 var previousProjectInstructions string
 
-// These exact documentary IDs are both dependencies and the only native
-// skill exceptions. Never derive permissions from the discovered host catalog.
+// The five base procedures, in their released U9 permission order.
 var projectSkillIDs = [...]string{core.EngagementIntakeID, core.ScopeHandlingID, core.EvidenceHandlingID, core.HypothesisID, core.FindingReviewID}
 
 //go:embed skills/adam-scope-handling/SKILL.md
@@ -143,6 +142,9 @@ func (r resource) validModel(model string) bool {
 }
 
 func (r resource) kind() string {
+	if r.id == httpReviewID {
+		return "Workflow shortcut"
+	}
 	if r.agent.ID != "" {
 		return "Agent"
 	}
@@ -169,7 +171,7 @@ func (r resource) content(model string) string {
 	if r.documentProposal {
 		frontmatter += `,{"action":"adam_propose_document","resource":"proposal","effect":"allow"}`
 		if r.contextualSkills {
-			for _, id := range projectSkillIDs {
+			for _, id := range r.agent.Skills {
 				frontmatter += `,{"action":"skill","resource":` + strconv.Quote(id) + `,"effect":"allow"}`
 			}
 		}

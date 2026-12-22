@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -171,11 +172,17 @@ func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan
 		// Verify each shipped generation with its recorded model, original
 		// permissions and body. A matching collection of IDs is not ownership.
 		legacy := s
-		legacy.resource.contextualSkills = false
 		for _, prior := range []struct {
-			proposal bool
-			body     string
-		}{{true, orchestratorBody + "\n" + previousProjectInstructions}, {true, orchestratorBody}, {false, orchestratorBody}} {
+			proposal, contextual bool
+			body                 string
+			skills               []string
+		}{{true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview + "\n" + httpRetestInstructions, s.resource.agent.Skills},
+			{true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview, s.resource.agent.Skills},
+			{true, true, orchestratorBody + "\n" + projectInstructions, projectSkillIDs[:]},
+			{true, false, orchestratorBody + "\n" + previousProjectInstructions, projectSkillIDs[:]},
+			{true, false, orchestratorBody, projectSkillIDs[:]}, {false, false, orchestratorBody, projectSkillIDs[:]}} {
+			legacy.resource.agent.Skills = prior.skills
+			legacy.resource.contextualSkills = prior.contextual
 			legacy.resource.documentProposal, legacy.resource.body = prior.proposal, prior.body
 			old, oldErr := legacy.Preview(true)
 			if errors.Is(oldErr, errUnrecognizedReceipt) {
@@ -193,7 +200,7 @@ func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan
 		}
 	}
 	if errors.Is(err, errUnrecognizedReceipt) {
-		part, err = s.previewPreviousDocumentPlugin(part, remove)
+		part, err = s.previewPreviousStaticResource(part, remove)
 	}
 	part, err = coreReceiptConflict(part, err)
 	if err != nil || remove || !s.resource.documentBinding || part.Conflict != "" {
@@ -241,21 +248,27 @@ func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan
 	return part, nil
 }
 
-// Only the two exact pre-reference adapter assets can be upgraded. Re-enter
+// Only exact released static assets can be upgraded. Re-enter
 // the ownership verifier with that release's content; matching bytes alone
 // never authorize an update or withdrawal.
-func (s Site) previewPreviousDocumentPlugin(part Plan, remove bool) (Plan, error) {
-	var previous string
+func (s Site) previewPreviousStaticResource(part Plan, remove bool) (Plan, error) {
+	var previous []string
 	switch s.resource.id {
 	case documentTUIID:
-		previous = "597fbb160b0c73b21157738ba3b0b4800c44b10f3483b58495ece895515c1f1f"
+		previous = []string{"597fbb160b0c73b21157738ba3b0b4800c44b10f3483b58495ece895515c1f1f", "273072095cf654d2756ce9b98f8513b9d634d40a6e8a2c6fe208ff93c146b394"}
 	case documentOperatorID:
-		previous = "12c7be507ddb301f5e1e7d2a7cd8a63cd06a830ef5a61df3ddc0299c0c367c08"
+		previous = []string{"12c7be507ddb301f5e1e7d2a7cd8a63cd06a830ef5a61df3ddc0299c0c367c08", "d3f0ea00d149d782303318d803923bb2020e13c0eb32e878c6e57c539744f60f"}
+	case httpReviewID:
+		previous = []string{"76385486142f73840abc19f7ea11c0ee05ff9d9c792f047e0fcdfa8102d4e876"}
+	case cookieReviewID:
+		previous = []string{"c6b1a278fda878e65f8c2365b3c6e28b678ce0079882422d0142f03f8fa15556"}
+	case httpTransportID:
+		previous = []string{"a67c2fa9be9ca93bf95ab8edbe9115af1d6c2a860870cd69ec02db712eb8cd53"}
 	default:
 		return part, errUnrecognizedReceipt
 	}
 	n, bytes, err := inspectPlanned(s.target(), true, part.nodes)
-	if err != nil || n.Hash != previous {
+	if err != nil || !slices.Contains(previous, n.Hash) {
 		return part, errUnrecognizedReceipt
 	}
 	legacy := s
