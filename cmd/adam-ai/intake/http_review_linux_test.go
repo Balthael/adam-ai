@@ -135,6 +135,7 @@ Use the HTTP evidence review workflow in your project instructions. Ask for any 
 	coreApply(t, s, corePreview(t, s, CoreConfig{}, false))
 	def, err := os.ReadFile(old.target())
 	front, _, _ := strings.Cut(prior, "\n---\n")
+	front = strings.Replace(front, old.resource.description, reviewDescription, 1)
 	if err != nil || !strings.HasPrefix(string(def), front+"\n---\n") || string(def) == prior {
 		t.Fatal("expected an updated contract with byte-identical permissions")
 	}

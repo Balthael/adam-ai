@@ -2,19 +2,20 @@
 
 Instala **Adam-Orchestrator** una vez para tu usuario y selecciónalo desde distintos proyectos de OpenCode. Sus skills interpretan evidencia HTTP ya aportada; no escanean objetivos, conectan Burp ni comparten datos entre proyectos.
 
-## Instalación · v0.1.3-preview.1
+## Instalación · v0.1.4-preview
 
-Para instalar o actualizar cuando se publique `v0.1.3-preview.1`, usa el instalador de ese mismo tag:
+Para instalar el binario Linux amd64 desde una instalación limpia:
 
 ```sh
-git clone --branch v0.1.3-preview.1 --depth 1 https://github.com/Balthael/adam-ai.git adam-ai-v0.1.3-preview.1
-cd adam-ai-v0.1.3-preview.1 && ./install.sh
+git clone https://github.com/Balthael/adam-ai.git
+cd adam-ai
+./install.sh
 ```
 
 Si ya tienes el paquete, puedes usar ese mismo instalador sin red:
 
 ```sh
-./install.sh --local /ruta/al/adam-ai-v0.1.3-preview.1-linux-amd64.tar.gz
+./install.sh --local /ruta/al/adam-ai-v0.1.4-preview-linux-amd64.tar.gz
 ```
 
 **Linux amd64:** Bash, GNU tar, gzip, coreutils y `flock`. Para clonar necesitas Git; la descarga pública usa `curl` anónimo, sin `gh`. Para una release privada, `./install.sh --private` pide permiso antes de usar una sesión existente de GitHub CLI. No hay cambio automático a credenciales si falla la descarga pública. Las tres vías verifican las mismas huellas del paquete y del ejecutable, e instalan solo `~/.local/bin/adam-ai`. No necesitas Go ni `sudo`.
@@ -28,6 +29,8 @@ adam-ai
 ```
 
 ## Activa Core una vez
+
+En esta [prerelease](docs/releases/v0.1.4-preview.md), las instrucciones de Adam agrupan los datos pendientes del encargo y reutilizan lo confirmado en la sesión. Para tu prueba en Kali, sigue el [laboratorio defensivo de un archivo](labs/defensive-review/README.md). Se verificó la política de OpenCode; aún no se verificaron la lectura por el modelo, la evidencia E1 ni el informe.
 
 El plan **Global (current user)** incluye [Engram, CodeGraph y Playwright](docs/releases/v0.1.3-preview.1.md). Quedan registrados, no conectados. Pulsa **T** en el destino global para cambiar la selección. Si Core ya está instalado, conserva sus modelos, agentes y skills. Para mantener registros exclusivos de un proyecto, sigue disponible **Configure ecosystem → T Project MCP integrations**.
 

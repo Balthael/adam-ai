@@ -225,6 +225,12 @@ the file or edit an ownership receipt to clear the conflict.
 
 ### Check the operator's answer
 
+For a source review instead of a pasted excerpt, use the
+[single-file defensive lab](../../labs/defensive-review/README.md). It uses the
+installed Adam agent, an explicit read approval and a local model. The
+production profiles do not gain general file access. Checking host policy
+alone does not verify that the model read the source or produced a report.
+
 Select **Adam-Orchestrator**, not the default agent. Use a fresh conversation
 per row and paste only the synthetic input. Compare the substance, not the
 exact wording. Each case should use the relevant documentary skill; none

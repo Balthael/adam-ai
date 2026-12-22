@@ -164,9 +164,11 @@ func (s Site) coreSites(cfg CoreConfig) ([]Site, error) {
 			selected.resource.documentProposal = s.project && id == core.OrchestratorID
 			if s.production() && id == core.OrchestratorID {
 				selected.resource.contextualSkills = true
+				selected.resource.description = reviewDescription
+				selected.resource.agent.Objective = reviewObjective
 				selected.resource.body = projectReviewBody()
 				if s.userRoot != "" {
-					selected.resource.body = userReviewInstructions + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions
+					selected.resource.body = userReviewInstructions + "\n" + defensiveReview + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions
 				}
 				selected.resource.agent.Skills = append(slices.Clone(projectSkillIDs[:]), httpTransportID, cookieReviewID)
 			}

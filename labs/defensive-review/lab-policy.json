@@ -1,0 +1,14 @@
+{
+  "agents": {
+    "adam-orchestrator": {
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "skill", "resource": "adam-engagement-intake", "effect": "allow" },
+        { "action": "skill", "resource": "adam-scope-handling", "effect": "allow" },
+        { "action": "skill", "resource": "adam-evidence-handling", "effect": "allow" },
+        { "action": "skill", "resource": "adam-finding-review", "effect": "allow" },
+        { "action": "read", "resource": "audit_event.py", "effect": "ask" }
+      ]
+    }
+  }
+}

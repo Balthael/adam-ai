@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/core"
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/projectpaths"
 	"golang.org/x/sys/unix"
 )
@@ -182,19 +183,28 @@ func (s Site) TrustedExecutable() (string, error) {
 
 func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan, error) {
 	part, err := s.Preview(remove)
-	if s.resource.documentProposal && errors.Is(err, errUnrecognizedReceipt) {
+	if s.production() && s.resource.id == core.OrchestratorID && errors.Is(err, errUnrecognizedReceipt) {
 		// Verify each shipped generation with its recorded model, original
 		// permissions and body. A matching collection of IDs is not ownership.
-		legacy := s
-		for _, prior := range []struct {
+		legacy, lookupErr := s.ForResource(s.resource.id, s.model)
+		if lookupErr != nil {
+			return part, lookupErr
+		}
+		type generation struct {
 			proposal, contextual bool
 			body                 string
 			skills               []string
-		}{{true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview + "\n" + httpRetestInstructions, s.resource.agent.Skills},
-			{true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview, s.resource.agent.Skills},
-			{true, true, orchestratorBody + "\n" + projectInstructions, projectSkillIDs[:]},
-			{true, false, orchestratorBody + "\n" + previousProjectInstructions, projectSkillIDs[:]},
-			{true, false, orchestratorBody, projectSkillIDs[:]}, {false, false, orchestratorBody, projectSkillIDs[:]}} {
+		}
+		previous := []generation{{false, true, previousUserIntro + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions, s.resource.agent.Skills}}
+		if s.project {
+			previous = []generation{{true, true, previousProjectIntro + "\n" + projectInstructions + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions, s.resource.agent.Skills},
+				{true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview + "\n" + httpRetestInstructions, s.resource.agent.Skills},
+				{true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview, s.resource.agent.Skills},
+				{true, true, orchestratorBody + "\n" + projectInstructions, projectSkillIDs[:]},
+				{true, false, orchestratorBody + "\n" + previousProjectInstructions, projectSkillIDs[:]},
+				{true, false, orchestratorBody, projectSkillIDs[:]}, {false, false, orchestratorBody, projectSkillIDs[:]}}
+		}
+		for _, prior := range previous {
 			legacy.resource.agent.Skills = prior.skills
 			legacy.resource.contextualSkills = prior.contextual
 			legacy.resource.documentProposal, legacy.resource.body = prior.proposal, prior.body

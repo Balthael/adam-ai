@@ -20,8 +20,20 @@ var projectReviewIntro string
 //go:embed legacy/http-evidence-u10.md
 var previousHTTPReview string
 
+//go:embed legacy/user-orchestrator-preview-1.md
+var previousUserIntro string
+
+//go:embed legacy/project-orchestrator-preview-1.md
+var previousProjectIntro string
+
+//go:embed project_core/defensive-review.md
+var defensiveReview string
+
+const reviewObjective = "Plan the engagement, inspect selected evidence within scope, and draft a report. Never execute the reviewed code."
+const reviewDescription = "Plan scoped reviews and explain what the selected evidence supports."
+
 func projectReviewBody() string {
-	return projectReviewIntro + "\n" + projectInstructions + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions
+	return projectReviewIntro + "\n" + projectInstructions + "\n" + defensiveReview + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions
 }
 
 //go:embed project_core/http-retest.md
