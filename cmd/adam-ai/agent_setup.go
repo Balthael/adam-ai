@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/native"
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/routing"
@@ -22,9 +24,12 @@ type agentSetup struct {
 	selectProject     func() (string, error)
 	selectUser        func() (string, error)
 	userScope         bool
-	importCatalog     func(string) ([]string, error)
+	discover          func(context.Context, string) ([]string, error)
+	request           *catalogRequest
+	query, status     string
 	projectRecovery   func(error) []string
-	imported          []string
+	detected          []string // last successful snapshot for plan validation
+	pickerModels      []string // only fresh options for this open picker
 	manageProject     bool
 	readReferences    func() (bool, error)
 	references        bool
@@ -57,7 +62,7 @@ func (f *setupFlow) coreError(title string, err error) {
 func (f *setupFlow) openCore(manage bool) {
 	a := f.agents
 	if a.selectProject != nil {
-		a.imported = nil
+		a.detected = nil
 		a.read, a.review = nil, nil
 		a.manageProject = manage
 		a.userScope = false
@@ -115,11 +120,8 @@ func (f *setupFlow) coreHome() {
 			"Common model: "+label(a.cfg.Common, "Host default"),
 			fmt.Sprintf("Phase overrides: %d  /  other phases inherit", len(a.cfg.Overrides)),
 			references,
-			"Use host inheritance or import enabled model metadata from OpenCode V2.",
-			"Preferences do not change the host default or dispatch work.")
-		if len(a.imported) != 0 {
-			f.lines = append(f.lines, "Imported metadata (not verified live).")
-		}
+			"Open a model selector to search the running local OpenCode catalog.",
+			"Orchestration sets the agent preference; other phases do not dispatch work.")
 		return
 	}
 	f.show("core-start", "Start setup  /  Adam-AI Core", "Host: OpenCode  /  Isolated Linux laboratory",
@@ -148,6 +150,18 @@ func (f *setupFlow) phases() {
 
 func (f *setupFlow) picker(field string) {
 	a := f.agents
+	if a.discover != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		dir := a.workspace
+		if a.userScope {
+			dir = ""
+		}
+		a.request = &catalogRequest{ctx: ctx, cancel: cancel, directory: dir}
+		a.field, a.query, a.status = field, "", "Detecting models in the running local OpenCode service…"
+		a.pickerModels = nil
+		f.filterModels()
+		return
+	}
 	if a.catalog == nil {
 		f.coreError("Model catalog unavailable", errors.New("No verified OpenCode integration. No model was substituted."))
 		return
@@ -171,24 +185,53 @@ func (f *setupFlow) modelOptions() {
 	a := f.agents
 	source := "Catalog: isolated OpenCode. Listed does not mean authenticated or tested."
 	variants := "Variants appear only when reported by this host."
-	if a.selectProject != nil {
-		source = "Operator-provided metadata. Availability and authentication not verified."
-		variants = "No model is substituted. Select inheritance to clear an explicit model."
-	}
 	f.show("core-model", "Model configuration  /  "+label(a.field, "Common model"), source, variants, "")
+	if a.discover != nil {
+		f.show("core-model", "Model preference  /  "+label(a.field, "Common model"), a.status,
+			"Configured: "+label(a.selectedModel(), a.inheritance()), "Search: "+a.query)
+		if a.query != "" && len(a.options) == 1 && len(a.pickerModels) > 0 {
+			f.lines = append(f.lines, "No matching models.")
+		}
+	}
 	first := max(0, min(a.cursor-3, len(a.options)-7))
 	for i := first; i < min(first+7, len(a.options)); i++ {
-		inherited := "Host default"
-		if a.field != "" {
-			inherited = "Inherit common model"
-		}
 		prefix := "  "
 		if i == a.cursor {
 			prefix = "> "
 		}
-		f.lines = append(f.lines, prefix+label(a.options[i], inherited))
+		f.lines = append(f.lines, prefix+label(a.options[i], a.inheritance()))
 	}
 	f.lines = append(f.lines, fmt.Sprintf("%d / %d", a.cursor+1, len(a.options)))
+}
+
+func (a *agentSetup) selectedModel() string {
+	if a.field != "" {
+		return a.cfg.Overrides[a.field]
+	}
+	return a.cfg.Common
+}
+
+func (a *agentSetup) inheritance() string {
+	if a.field != "" {
+		return "Inherit common model"
+	}
+	return "Host default"
+}
+
+func (f *setupFlow) filterModels() {
+	a := f.agents
+	a.options = []string{""}
+	q := strings.ToLower(a.query)
+	for _, ref := range a.pickerModels {
+		if strings.Contains(strings.ToLower(ref), q) {
+			a.options = append(a.options, ref)
+		}
+	}
+	a.cursor = max(0, slices.Index(a.options, a.selectedModel()))
+	if q != "" && len(a.options) > 1 {
+		a.cursor = 1
+	}
+	f.modelOptions()
 }
 
 func (f *setupFlow) corePreview(remove, manage bool) {
@@ -367,11 +410,6 @@ func (f *setupFlow) coreKey(key string) bool {
 			}
 			a.references = !a.references
 			f.coreHome()
-		case "c":
-			if a.importCatalog == nil {
-				return false
-			}
-			f.catalogPrompt("")
 		case "m":
 			f.picker("")
 		case "p":
@@ -381,7 +419,7 @@ func (f *setupFlow) coreKey(key string) bool {
 		default:
 			return false
 		}
-	case "core-catalog", "burp-preparation":
+	case "burp-preparation":
 		if key != "back" {
 			return false
 		}
@@ -412,6 +450,7 @@ func (f *setupFlow) coreKey(key string) bool {
 			a.cursor = (a.cursor + 1) % n
 			f.modelOptions()
 		case "select":
+			a.cancelCatalog()
 			ref := a.options[a.cursor]
 			if a.field == "" {
 				a.cfg.Common = ref
@@ -428,6 +467,7 @@ func (f *setupFlow) coreKey(key string) bool {
 				f.phases()
 			}
 		case "back":
+			a.cancelCatalog()
 			if a.field == "" {
 				f.coreHome()
 			} else {
@@ -512,26 +552,9 @@ func (f *setupFlow) projectDestination() {
 		"No global configuration will be changed.")
 }
 
-func (f *setupFlow) catalogPrompt(problem string) {
-	f.show("core-catalog", "Import OpenCode V2 model metadata",
-		"Paste the JSON response from OpenCode's project-scoped GET /api/model (up to 1 MiB).",
-		"Use a trusted local V2 client in the selected project; see the Adam Project Configurator README.",
-		"Adam does not launch a client, contact a service, or verify the source.",
-		"Paste model metadata only. No configuration, tokens or other credentials.")
-	if problem != "" {
-		f.lines = append(f.lines, problem)
+func (a *agentSetup) cancelCatalog() {
+	if a.request != nil {
+		a.request.cancel()
+		a.request = nil
 	}
-}
-
-func (f *setupFlow) pasteCatalog(content string) {
-	if f.screen != "core-catalog" {
-		return
-	}
-	refs, err := f.agents.importCatalog(content)
-	if err != nil {
-		f.catalogPrompt(err.Error())
-		return
-	}
-	f.agents.imported = refs
-	f.coreHome()
 }

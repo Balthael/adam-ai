@@ -2,7 +2,11 @@ package adampreview_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,6 +60,37 @@ func TestProjectSetupPTY(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := buildProjectConfigurator(t)
+	// An already-running V2 service, never a CLI or real operator profile.
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if user, pass, ok := r.BasicAuth(); !ok || user != "opencode" || pass != "fixture-only" || r.Method != "GET" {
+			http.Error(w, "unauthorized", 401)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/info":
+			fmt.Fprintf(w, `{"version":"2.4.3","pid":%d}`, os.Getpid())
+		case "/api/model":
+			if r.URL.Query().Get("location[directory]") != project {
+				http.Error(w, "wrong location", 400)
+				return
+			}
+			fmt.Fprintf(w, `{"location":{"directory":%q},"data":[{"id":"demo","providerID":"fixture","modelID":"upstream","enabled":true,"capabilities":{"tools":false},"variants":[{"id":"high"}]}]}`, project)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer service.Close()
+	regDir := filepath.Join(home, ".local/state/opencode")
+	writeRegistration := func() {
+		t.Helper()
+		if err := os.MkdirAll(regDir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(map[string]any{"version": "2.4.3", "pid": os.Getpid(), "url": service.URL, "password": "fixture-only"})
+		if err := os.WriteFile(filepath.Join(regDir, "service.json"), b, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	env := []string{"PATH=/unavailable", "HOME=" + home, "TERM=xterm-256color"}
 	launch := func(dir string, cols, rows uint16) (func(string, string) string, func()) {
 		t.Helper()
@@ -71,7 +106,7 @@ func TestProjectSetupPTY(t *testing.T) {
 	blocked, waitBlocked := launch(rejected, 80, 24)
 	blocked("", "Configure ecosystem")
 	blocked("1", "Select compatible host")
-	blocked("\r", "Select installation destination")
+	blocked("\r", "Advanced: install or manage")
 	blocked("p", "To choose a different project")
 	message := ansi.Strip(blocked("\r", "No sudo is needed."))
 	for _, want := range []string{shared, "Unsafe workspace path", "directory is writable by group or others",
@@ -103,7 +138,7 @@ func TestProjectSetupPTY(t *testing.T) {
 	open := func(action string) {
 		t.Helper()
 		step(action, "Select compatible host")
-		step("\r", "Select installation destination")
+		step("\r", "Advanced: install or manage")
 		step("p", "To choose a different project")
 	}
 	step("", "Configure ecosystem")
@@ -119,13 +154,15 @@ func TestProjectSetupPTY(t *testing.T) {
 	step("b", "Configure ecosystem")
 	open("1")
 	step("\r", "Common model:")
-	step("c", "Import OpenCode V2 model metadata")
-	step("\x1b[200~"+`{"data":[{"id":"demo","providerID":"fixture","modelID":"demo","enabled":true,"capabilities":{"tools":false},"variants":[{"id":"high"}]}]}`+"\x1b[201~", "Imported metadata")
-	step("m", "Host default")
-	step("\x1b[B\r", "Common model: fixture/demo")
+	step("m", "Catalog unavailable")
+	step("\x1b", "Phase overrides:")
+	writeRegistration()
+	step("m", "fixture/demo#high")
+	step("\x1b[B\r", "model: fixture/demo")
 	step("p", "Phase preferences")
-	step("\r", "Inherit common model")
-	step("\x1b[A\r", "Orchestration  /  fixture/demo#high")
+	step("\r", "fixture/demo#high")
+	step("high", "high")
+	step("\r", "Orchestration  /  fixture/demo#high")
 	step("b", "Phase overrides:")
 	step("\r", "Installation Plan")
 	step("\r", "Human approval")

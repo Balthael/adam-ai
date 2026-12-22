@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
+	"strings"
+	"unicode"
+
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 )
 
@@ -20,8 +23,60 @@ type menu struct {
 
 func (menu) Init() tea.Cmd { return nil }
 
+type catalogRequest struct {
+	ctx       context.Context
+	cancel    context.CancelFunc
+	directory string
+	started   bool
+}
+
+type catalogResult struct {
+	request *catalogRequest
+	refs    []string
+	err     error
+}
+
+func (m *menu) activePicker() bool {
+	return m.setup.screen == "core-model" && m.setup.agents != nil && m.setup.agents.discover != nil
+}
+
+func (m *menu) searchModels(text string) {
+	a := m.setup.agents
+	for _, r := range text {
+		if len(a.query) >= 120 {
+			break
+		}
+		if unicode.IsLetter(r) || unicode.IsNumber(r) || strings.ContainsRune(" -_/.#:+", r) {
+			a.query += string(r)
+		}
+	}
+	m.setup.filterModels()
+}
+
 func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case catalogResult:
+		if !m.activePicker() || m.setup.agents.request != v.request {
+			return m, nil // a cancelled or superseded picker
+		}
+		a := m.setup.agents
+		a.cancelCatalog()
+		if v.err == nil {
+			a.detected, a.pickerModels = v.refs, v.refs
+		}
+		switch {
+		case v.err != nil:
+			a.status = "Catalog unavailable. Keep inheritance or reopen to retry."
+		case len(v.refs) == 0:
+			a.status = "No models reported yet. Keep inheritance or reopen to retry."
+		default:
+			scope := "selected project"
+			if a.userScope {
+				scope = "service default location"
+			}
+			a.status = "OpenCode: " + scope + ". Listed models are not proof of access."
+		}
+		m.setup.filterModels()
 	case tea.WindowSizeMsg:
 		if visualReview(m.eng.screen) && (v.Width != m.width || v.Height != m.height) {
 			m.eng.show(m.eng.screen)
@@ -30,9 +85,8 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.PasteMsg:
 		if m.eng.editing() {
 			m.eng.appendText(v.Content)
-		} else if m.setup.screen == "core-catalog" {
-			m.setup.pasteCatalog(v.Content)
-			m.scroll = 0
+		} else if m.activePicker() {
+			m.searchModels(v.Content)
 		}
 	case tea.KeyPressMsg:
 		if m.eng.screen != "" {
@@ -45,6 +99,25 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		action := v.String()
+		if m.activePicker() {
+			a := m.setup.agents
+			switch {
+			case action == "backspace":
+				q := []rune(a.query)
+				if len(q) > 0 {
+					a.query = string(q[:len(q)-1])
+				}
+				m.setup.filterModels()
+				return m, nil
+			case action == "ctrl+u":
+				a.query = ""
+				m.setup.filterModels()
+				return m, nil
+			case v.Text != "":
+				m.searchModels(v.Text) // q, b, j, k and digits are search input here
+				return m, nil
+			}
+		}
 		switch {
 		case key.Matches(v, keys.quit):
 			action = "quit"
@@ -58,7 +131,21 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			action = "select"
 		}
 		if m.input(action) {
+			if m.setup.agents != nil {
+				m.setup.agents.cancelCatalog()
+			}
 			return m, tea.Quit
+		}
+	}
+	if m.activePicker() {
+		a := m.setup.agents
+		if req := a.request; req != nil && !req.started {
+			req.started = true
+			discover := a.discover
+			return m, func() tea.Msg {
+				refs, err := discover(req.ctx, req.directory)
+				return catalogResult{req, refs, err}
+			}
 		}
 	}
 	if m.page != 0 && m.scroll > 0 {

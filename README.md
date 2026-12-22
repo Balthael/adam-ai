@@ -2,18 +2,19 @@
 
 Instala **Adam-Orchestrator** una vez para tu usuario y selecciónalo desde distintos proyectos de OpenCode. Sus skills interpretan evidencia HTTP ya aportada; no escanean objetivos, conectan Burp ni comparten datos entre proyectos.
 
-## Instalación · v0.1.1-preview
+## Instalación · v0.1.2-preview
 
-Para probar el **candidato local**, usa el paquete de `dist` sin red:
+Para instalar o actualizar desde la [prerelease pública](https://github.com/Balthael/adam-ai/releases/tag/v0.1.2-preview), usa el instalador de ese mismo tag:
 
 ```sh
-./install.sh --local dist/v0.1.1-preview/adam-ai-v0.1.1-preview-linux-amd64.tar.gz
+git clone --branch v0.1.2-preview --depth 1 https://github.com/Balthael/adam-ai.git adam-ai-v0.1.2-preview
+cd adam-ai-v0.1.2-preview && ./install.sh
 ```
 
-Cuando se publique esta versión en un repositorio público, el recorrido será:
+Si ya tienes el paquete, puedes usar ese mismo instalador sin red:
 
 ```sh
-git clone https://github.com/Balthael/adam-ai.git && cd adam-ai && ./install.sh
+./install.sh --local /ruta/al/adam-ai-v0.1.2-preview-linux-amd64.tar.gz
 ```
 
 **Linux amd64:** Bash, GNU tar, gzip, coreutils y `flock`. Para clonar necesitas Git; la descarga pública usa `curl` anónimo, sin `gh`. Para una release privada, `./install.sh --private` pide permiso antes de usar una sesión existente de GitHub CLI. No hay cambio automático a credenciales si falla la descarga pública. Las tres vías verifican las mismas huellas del paquete y del ejecutable, e instalan solo `~/.local/bin/adam-ai`. No necesitas Go ni `sudo`.
@@ -31,7 +32,7 @@ adam-ai
 Necesitas OpenCode V2 (comprobado con **2.4.3**). No cambies tu agente predeterminado.
 
 1. En **Configure ecosystem → OpenCode**, pulsa **Enter** para **Global (current user)**. Para instalar solo en el proyecto actual, elige **P · Project (advanced)** desde un directorio de proyecto propio y de confianza.
-2. Conserva **Host default**, o usa **C** para importar metadatos de modelos (nunca credenciales), **M** para el modelo común y **P** para excepciones por fase. El plan global guarda esas preferencias una vez. Solo *Orchestration* se proyecta al agente; las demás son preferencias, no despachos ni permisos.
+2. Pulsa **M** para elegir el modelo general o **P** para elegir una fase. Al abrir el selector, Adam consulta el catálogo de un OpenCode V2 local **ya activo**. Escribe parte del proveedor, modelo o variante; usa **↑/↓** y **Enter**. No hace falta copiar JSON. Si el catálogo no está disponible, elige **Host default** para el modelo general o **Inherit common model** en una fase. **Esc** conserva la preferencia anterior. Solo *Orchestration* se proyecta al agente: la lista no demuestra acceso ni ejecución y las demás preferencias no despachan trabajo.
 3. Revisa **Installation Plan**, consulta los destinos con **D** y confirma con **Y**. Reinicia OpenCode si ya estaba abierto. En dos directorios distintos, selecciona `adam-orchestrator`: ambos usan la instalación de usuario salvo configuraciones locales que la sustituyan.
 
 Global instala definiciones en `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/{agents,skills,commands}` y conserva sus recibos y preferencias en `${XDG_STATE_HOME:-$HOME/.local/state}/adam-ai/user/`. No escribe `AGENTS.md`, `opencode.json`, credenciales, plugins ni permisos generales. Las siete skills están registradas pero no se anuncian automáticamente a otros agentes. El atajo HTTP selecciona a Adam explícitamente. **Evidence, Engagement, Scope y Engram siguen siendo del proyecto**: Global no los busca, copia ni elimina. El diálogo de asociación documental continúa disponible solo con la instalación avanzada por proyecto.

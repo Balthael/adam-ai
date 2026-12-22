@@ -22,15 +22,18 @@ func (f setupFlow) actions() []string {
 		return []string{"Enter Use this destination", "Esc Cancel"}
 	case "core-start":
 		if f.agents.userScope {
-			return []string{"Enter Review plan", "M Common model", "P Phase preferences", "C Import models", "Esc Back"}
+			return []string{"Enter Review plan", "M Common model", "P Phase preferences", "Esc Back"}
 		}
 		if f.agents.selectProject != nil {
-			return []string{"Enter Review plan", "M Common model", "P Phase preferences", "C Import models", "E Toggle Engram", "I Burp MCP guide", "Esc Back"}
+			return []string{"Enter Review plan", "M Common model", "P Phase preferences", "E Toggle Engram", "I Burp MCP guide", "Esc Back"}
 		}
 		return []string{"Enter Review plan", "M Common model", "P Phase preferences", "Esc Back"}
-	case "core-catalog", "burp-preparation":
+	case "burp-preparation":
 		return []string{"Esc Back"}
 	case "core-phases", "core-model":
+		if f.screen == "core-model" && f.agents.discover != nil {
+			return []string{"Type Search", "↑↓ Choose", "Enter Select", "Esc Back"}
+		}
 		return []string{"↑↓ Choose", "Enter Select", "Esc Back"}
 	case "choose":
 		return []string{"Enter Select", "Esc Back"}
@@ -165,6 +168,14 @@ func (m menu) setupView(w, h int) string {
 		}
 	}
 	start := min(m.scroll, max(0, len(rows)-room))
+	if m.activePicker() {
+		for i, row := range rows {
+			if strings.Contains(row, "> ") {
+				start = max(0, i-room+1)
+				break
+			}
+		}
+	}
 	body := strings.Join(rows[start:min(len(rows), start+room)], "\n")
 	if h < 6 {
 		return body + "\n" + footer

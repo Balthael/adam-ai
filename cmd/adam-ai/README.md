@@ -31,8 +31,8 @@ it does not install an extension, register a server or grant tool access.
 
 1. Open **Configure ecosystem**. Select **OpenCode**, press **P** at the destination screen and confirm the current
    project as the destination. To use a different project, start Adam there.
-2. Keep **Host default**, or import model metadata and choose a common model
-   (`M`) and optional phase exceptions (`P`).
+2. Keep **Host default**, or open the searchable model selector: **M** for
+   the common model, **P** for an optional phase override.
 3. Leave **Engram references** off unless you want to locate future confirmed
    documents by reference. `E` toggles the setting for this project.
 4. Review the one **Installation Plan**. `D` shows exact destinations,
@@ -164,25 +164,25 @@ starting OpenCode. Only Engram creates a sandbox.
 
 OpenCode V2 is needed to use the installed definitions, not to write or
 remove them. Adam does not run any executable found on `PATH`, install
-dependencies, or start a service. Inheritance is the supported option when
-you do not have model metadata.
+dependencies, or start a service. In **Configure ecosystem**, open **M** for
+the common model or **P** and select a phase. Type to filter by provider, model
+ID or variant; use the arrows and Enter. Esc leaves the preference unchanged.
+Select **Host default** to clear the common model or **Inherit common model**
+to remove a phase override. Only approving the installation plan saves changes.
 
-To select explicit models, obtain the JSON response from OpenCode V2's
-project-scoped `GET /api/model`. If you already run a trusted local OpenCode
-client for the project, use its supported API CLI. For example, for the
-project `/home/operator/example`:
+On Linux the selector uses the [V2 local service registration](https://github.com/anomalyco/opencode/blob/dev/packages/client/src/effect/service.ts)
+to contact an already-running, same-user loopback service. It checks `/api/info`
+and reads [`GET /api/model`](https://opencode.ai/docs/build/api#tag-model).
+Global uses the service's default location; Project requests the selected
+directory. Adam uses only the registration's service authentication in memory;
+it does not read provider keys, send prompts, follow redirects or proxy these
+requests. If the private registration or peer cannot be verified, the host is
+offline, or there are no enabled models, inheritance remains available. Reopen
+the selector to retry. An explicit model or variant is never silently replaced.
 
-```text
-opencode api get '/api/model?location%5Bdirectory%5D=%2Fhome%2Foperator%2Fexample'
-```
-
-Adam never runs this command. In **Configure ecosystem**, press `C` and
-paste only the JSON model response (up to 1 MiB), not any OpenCode
-configuration or credentials. Adam uses enabled model IDs and reported
-variants from that snapshot. Imported metadata is not live verification
-of model access, authentication, or cost. The Orchestration preference is
-recorded in the agent definition; selecting a primary agent does not change
-an existing session's selected model. Other preferences do not dispatch work.
+These are **configured preferences, not effective routing**. Only Orchestration
+is written as the agent's model preference. Selecting a primary agent does not
+switch an existing session's model; the other phases do not dispatch work.
 
 ## What changes
 

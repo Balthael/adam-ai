@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"maps"
 	"os"
@@ -13,7 +12,7 @@ import (
 )
 
 func projectSetup(cwd func() (string, error), home, state string) *agentSetup {
-	a := &agentSetup{projectRecovery: projectDirectoryRecovery}
+	a := &agentSetup{projectRecovery: projectDirectoryRecovery, discover: activeCatalog(home, state)}
 	a.selectProject = func() (string, error) {
 		path, err := cwd()
 		if err != nil {
@@ -30,21 +29,19 @@ func projectSetup(cwd func() (string, error), home, state string) *agentSetup {
 		}
 		a.readReferences = site.ReadDocumentReferences
 		a.review = coreReview(site, func(cfg routing.Preferences) error {
-			if err := cfg.Validate(a.imported); err != nil {
+			if err := cfg.Validate(a.detected); err != nil {
 				old, oldErr := site.ReadCoreConfig()
 				on, policyErr := site.ReadDocumentReferences()
 				if oldErr == nil && policyErr == nil && on != a.references &&
 					old.Common == cfg.Common && maps.Equal(old.Overrides, cfg.Overrides) {
 					return nil // A policy-only update does not select a model.
 				}
-				return errors.New("explicit models need matching imported OpenCode V2 metadata; import it or choose inheritance")
+				return errors.New("explicit models must match the detected OpenCode catalog; reopen the model selector or choose inheritance")
 			}
 			return nil
 		}, func() intake.DocumentReferencePolicy { return intake.DocumentReferencePolicy(a.referenceStatus()) })
 		return path, nil
 	}
-	a.catalog = func() ([]string, error) { return a.imported, nil }
-	a.importCatalog = importProjectCatalog
 	return a
 }
 
@@ -66,7 +63,7 @@ func ecosystemSetup(cwd func() (string, error), home, config, state string) *age
 			if old, err := a.read(); err == nil && cfg.Common == old.Common && maps.Equal(cfg.Overrides, old.Overrides) {
 				return nil
 			}
-			return cfg.Validate(a.imported)
+			return cfg.Validate(a.detected)
 		}, nil)
 		return site.UserConfigRoot(), nil
 	}
@@ -104,25 +101,21 @@ func projectDirectoryRecovery(err error) []string {
 	return append(lines, "Adam does not copy the project or change directory permissions.", "No sudo is needed.")
 }
 
-const maxImportedCatalog = 1 << 20
+const maxCatalogBytes = 8 << 20
 
-// importProjectCatalog projects preferences from an operator-provided V2
-// /api/model response. It is not runtime discovery and does not link the
-// upstream package that also implements OpenCode launch and global config.
-func importProjectCatalog(source string) ([]string, error) {
-	if source == "" || len(source) > maxImportedCatalog {
-		return nil, errors.New("paste an OpenCode V2 model response of at most 1 MiB")
+type modelSnapshot struct {
+	Location struct{ Directory string }
+	Data     []struct {
+		ID, ProviderID, ModelID string
+		Enabled                 *bool
+		Capabilities            struct{ Tools *bool }
+		Variants                []struct{ ID string }
 	}
-	var snapshot struct {
-		Data []struct {
-			ID, ProviderID, ModelID string
-			Enabled                 *bool
-			Capabilities            struct{ Tools *bool }
-			Variants                []struct{ ID string }
-		}
-	}
+}
+
+func (snapshot modelSnapshot) references() ([]string, error) {
 	invalid := errors.New("invalid OpenCode V2 model metadata; nothing imported")
-	if err := json.Unmarshal([]byte(source), &snapshot); err != nil || snapshot.Data == nil {
+	if snapshot.Data == nil {
 		return nil, invalid
 	}
 	var refs []string
@@ -152,7 +145,7 @@ func importProjectCatalog(source string) ([]string, error) {
 		}
 	}
 	if len(refs) == 0 {
-		return nil, errors.New("metadata contains no enabled models; choose inheritance or import a new response")
+		return nil, nil
 	}
 	slices.Sort(refs)
 	return slices.Compact(refs), nil
