@@ -28,6 +28,7 @@ Assumptions (not owner requirements): findings are stored as candidates and neve
 - T4 · S6 · inline · done: `Records` (re-verified, no Engram) and `SelectResume/ConfirmResume` exporting `adam-work/resume/<id>-<UTC>/` (L5).
 - T5 · S4–S8 · inline · done: helper verbs (L6) and palette commands Register/Archive/Resume in `tui.ts`; helper reply cap 8 KiB→256 KiB in `operator.ts`. TS checked with `node --experimental-strip-types --check` only; no OpenCode run (L7).
 - T6 · S8 · inline · done: project definition adds `read`/`edit` ask on `adam-work/*` and `edit` deny on `adam-work/resume/*` behind `workDrafts`; v0.1.4/v0.1.5 generation recognized for upgrade (L7). Risk: item 2.
+- T8 · L10 · inline · release candidate prepared, not committed (install.sh on main stays on v0.1.4-preview.1 until publication): version v0.1.6-preview in main.go/main_test.go/install-test scripts, install.sh hashes, package and SHA256SUMS in dist/, Kali kit (L15).
 - T7 · S9 · inline · done: ADR 0009, configurator README, `docs/releases/v0.1.6-preview.md` draft; independent verification without blockers (L8); warnings addressed (L9). Risk: items 1–2. No commit: not authorized.
 
 ## Log
@@ -113,3 +114,41 @@ L11 · Commits `dae2909ae` (CI) and `6c5e7596a` (feature) pushed normally to mai
 L12 · Follow-up for reviewer warnings: archiving is refused at 256 records (`ErrRecordLimit`, helper `record-limit`) so Records/Resume never brick; candidate listing truncates at 64 with a flag instead of failing; TUI reports whether an uncertain archive is present in Records; registry-tamper probe is now mandatory; helper recheck between review and confirmation is actually tested. Not addressed: no automated TUI test (requires OpenCode), runtime glob semantics unverified.
 
 L13 · CI run 51239981838 (6c5e7596a): bubblewrap provisioning and both global MCP settings tests now pass; `TestUserMCPBindsActiveProject` failed with «private CodeGraph indexing: exit status 1». Root cause: noble ships bubblewrap 0.9.0, while `--overlay-src`/`--tmp-overlay` (CodeGraph sandbox, `cmd/adam-ai/mcp_linux.go`) need ≥0.11.0 (upstream NEWS.md). Local host has 0.11.1. Fix: build pinned upstream 0.13.1 (SHA-256 0e85c870…7c4d, equal to GitHub's asset digest) when `/usr/bin/bwrap` lacks overlay support; the probe now exercises an overlay mount. Product-level note (pre-existing since v0.1.3, not changed here): Ubuntu 24.04 users with the stock 0.9.0 package cannot run the CodeGraph MCP.
+
+L14 · CI run 51240630071 (ad91d61fe): bubblewrap 0.13.1 built and verified, overlay probe passes, the whole `cmd/adam-ai` suite passes on the real runner. The job still fails in «Test shared packages» on `TestReadmeAgentsBadgeMatchesCatalog` (internal/catalog), which also fails in the base v0.1.5-preview upstream CI and was previously masked by the earlier step; not attributable to this increment and left untouched per L10.
+
+L15 · Release candidate: `go build -trimpath -buildvcs=false -ldflags='-s -w'` with Go 1.26.8 reproduces the published v0.1.4-preview.1 binary byte for byte (b79b4dcc…), so the same procedure was used. v0.1.6 binary 536d6538…; reproducible across two builds; dependency set identical to v0.1.4-preview.1, so licenses are reused and each was compared with its module-cache, third_party or Debian Go source. Package 7ba0e3b9… with identical paths, modes and owners; only the executable digest changes in the inner SHA256SUMS. install.sh: version v0.1.6-preview, new hashes, v0.1.4-preview.1 recognized as previous. `scripts/test-adam-release-install.sh` (offline install/update/tamper) and `scripts/test-adam-workspace-install.sh` pass; version tests pass. Kali kit: `dist/v0.1.6-preview/{LEEME-KALI.md,install-candidate.sh}`; release body `GITHUB-RELEASE.md`. No tag, no release.
+
+L16 · Upstream workflows on ad91d61fe: `CI` (Unit Tests) and `Windows Full Suite (rest)` fail on exactly the same set as base ea0f8a082 — `TestSignPathPremergeFixturesAreSecretFree`, `TestSignPathWorkflowProvenanceAndGates` (internal/update) and `TestReadmeAgentsBadgeMatchesCatalog` (internal/catalog). No new failure; none attributable to this increment. Next: owner authorization for tag + release (commit the version bump with it).
+
+L17 · 2026-12-23 · Owner publication authorization:
+
+```text
+Autorizo la publicación de v0.1.6-preview,
+siempre que se cumplan los controles obligatorios.
+
+Realiza la publicación en este orden:
+
+1. Crear el commit local definitivo de distribución.
+2. Crear el tag anotado v0.1.6-preview sobre ese commit.
+3. Enviar el tag a GitHub sin actualizar main todavía.
+4. Publicar la prerelease con el paquete Linux amd64
+   y SHA256SUMS, verificando el tag existente.
+5. Comprobar la descarga pública y sus huellas.
+6. Actualizar origin/main mediante push normal.
+
+Así evitamos que install.sh de main apunte a un
+paquete inexistente.
+
+Documenta los fallos heredados de CI, la ausencia
+del recibo RDD y la limitación de bubblewrap 0.9.0.
+No desactives controles ni modifiques tags anteriores.
+
+No repitas LAB-01 ni las pruebas acreditadas.
+
+Entrégame el comando de instalación limpia y una
+prueba funcional breve para Kali.
+
+Después de mi validación, avanzaremos con
+v0.1.7-preview: enrutamiento efectivo de modelos.
+```
