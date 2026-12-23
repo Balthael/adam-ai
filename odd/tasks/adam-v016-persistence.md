@@ -28,7 +28,7 @@ Assumptions (not owner requirements): findings are stored as candidates and neve
 - T4 · S6 · inline · done: `Records` (re-verified, no Engram) and `SelectResume/ConfirmResume` exporting `adam-work/resume/<id>-<UTC>/` (L5).
 - T5 · S4–S8 · inline · done: helper verbs (L6) and palette commands Register/Archive/Resume in `tui.ts`; helper reply cap 8 KiB→256 KiB in `operator.ts`. TS checked with `node --experimental-strip-types --check` only; no OpenCode run (L7).
 - T6 · S8 · inline · done: project definition adds `read`/`edit` ask on `adam-work/*` and `edit` deny on `adam-work/resume/*` behind `workDrafts`; v0.1.4/v0.1.5 generation recognized for upgrade (L7). Risk: item 2.
-- T8 · L10 · inline · release candidate prepared, not committed (install.sh on main stays on v0.1.4-preview.1 until publication): version v0.1.6-preview in main.go/main_test.go/install-test scripts, install.sh hashes, package and SHA256SUMS in dist/, Kali kit (L15).
+- T8 · L10,L17 · inline · published (L18). Was: release candidate prepared, not committed (install.sh on main stays on v0.1.4-preview.1 until publication): version v0.1.6-preview in main.go/main_test.go/install-test scripts, install.sh hashes, package and SHA256SUMS in dist/, Kali kit (L15).
 - T7 · S9 · inline · done: ADR 0009, configurator README, `docs/releases/v0.1.6-preview.md` draft; independent verification without blockers (L8); warnings addressed (L9). Risk: items 1–2. No commit: not authorized.
 
 ## Log
@@ -152,3 +152,43 @@ prueba funcional breve para Kali.
 Después de mi validación, avanzaremos con
 v0.1.7-preview: enrutamiento efectivo de modelos.
 ```
+
+L18 · Published in the authorized order: commit f1309f9c8 (reproduces executable 536d6538…); RDD review-b3b2ae87bb44fad2 (risk, reliability) approved with two advisory findings and acknowledged (receipt for the distribution commit only; the feature range review-84135dbd21bbe520 has none); annotated tag v0.1.6-preview (object 9108c55ee) pushed alone while main stayed at ad91d61fe; prerelease 494720917 (not Latest) with the package (digest 7ba0e3b9…) and SHA256SUMS; anonymous public download, inner SHA256SUMS and executable verified; then main ad91d61fe..f1309f9c8 by normal push. Previous tags and releases unchanged. Clean install from a fresh public clone installs Adam-AI v0.1.6-preview (536d6538…). Kali functional validation pending (owner).
+
+L19 · 2026-12-23 · Owner's Kali report (step 2): Adam wrote the four drafts in the conversation and said «las herramientas autorizadas de escritura (write y edit) no están disponibles en esta sesión»; nothing was saved. The engagement draft used `"Objectives": ["Sin confirmar"]`.
+
+L20 · Root cause reproduced on the real OpenCode 2.4.3 host (isolated bwrap, loopback provider, v0.1.6 project definition rendered from the tag): a generic model ID receives `read`, `write`, `edit`; a GPT model ID (`gpt-6.3-astra`) receives `read` and `patch` only. The v0.1.6 contract told the agent to use `read`, `write` or `edit`, so a GPT model concluded it could not write. The permission rules themselves work for both families: `write`/`patch` under `adam-work/` ask (`edit` resource) and write after approval; outside `adam-work/` and under `adam-work/resume/` they are denied without a prompt; `read` asks; a rejected write leaves no file. `opencode_worktree_remove` is listed (its action is `edit`) but its dispatch is denied. Second defect: the contract did not state field types; the published parser refuses `Objectives` as an array and accepts the same draft with a string (checked on the tag code).
+Fix (local, uncommitted): the adam-work paragraph names `read` and `write`/`edit`/`patch`, tells the agent to show drafts in chat if no file tool is offered, and states the exact keys and types of the engagement draft; the v0.1.6 wording is kept as a recognized generation for upgrade (digests bf580f30…/937bf4af… measured on the tag). New tests: `TestV016DefinitionUpgradesToFileToolWording` (fails with «unrecognized ownership record» when the v0.1.6 generation is removed) and the native host test `TestNativeWorkDraftSurface` + `scripts/adam-work-surface.py` (skipped without `ADAM_TEST_OPENCODE_ELF`; passes with the local 2.4.3 binary). Parser unchanged (still strict).
+
+L21 · 2026-12-23 · Owner authorization for v0.1.6-preview.1:
+
+```text
+Acepto la corrección y autorizo expresamente la
+publicación de v0.1.6-preview.1, siempre que se
+cumplan los controles obligatorios.
+
+Utiliza el mismo procedimiento de distribución:
+
+1. Commit definitivo.
+2. Tag anotado y push del tag.
+3. Prerelease con el binario Linux amd64 y SHA256SUMS.
+4. Verificación de la descarga pública.
+5. Push normal a origin/main.
+
+Conserva los permisos específicos de adam-work/,
+la protección de resume/ y el aislamiento por proyecto.
+
+El contrato debe reconocer las herramientas de archivo
+realmente disponibles según el modelo seleccionado.
+
+No realizaré la escritura manual de los borradores:
+quiero comprobar que Adam-Orchestrator los genera
+y guarda utilizando sus capacidades nativas.
+
+No repitas las pruebas acreditadas ni modifiques
+las versiones anteriores.
+
+Entrégame el comando de actualización desde v0.1.6.
+```
+
+L22 · Fix commit 86966858b. Distribution: binary 5837f748…, reproducible, identical dependency set; package 8dd2ae0f… with the v0.1.6 structure and licenses; install.sh recognizes v0.1.6-preview (536d6538…) as previous. Offline release-install test with the published v0.1.6 binary as previous, and the umask-0002 workspace install test, pass; version tests pass.

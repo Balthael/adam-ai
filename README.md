@@ -2,7 +2,7 @@
 
 Instala **Adam-Orchestrator** una vez para tu usuario y selecciónalo desde distintos proyectos de OpenCode. Sus skills interpretan evidencia HTTP ya aportada; no escanean objetivos, conectan Burp ni comparten datos entre proyectos.
 
-**Novedad en [v0.1.6-preview](docs/releases/v0.1.6-preview.md):** el Core de proyecto conserva el trabajo de un engagement entre sesiones de OpenCode. Adam redacta en `adam-work/` y tú registras, archivas y recuperas desde la paleta.
+**Novedad en [v0.1.6-preview](docs/releases/v0.1.6-preview.md) y su corrección [v0.1.6-preview.1](docs/releases/v0.1.6-preview.1.md):** el Core de proyecto conserva el trabajo de un engagement entre sesiones de OpenCode. Adam redacta en `adam-work/` y tú registras, archivas y recuperas desde la paleta.
 
 **¿Ya tienes Core?** El [laboratorio v0.1.5-preview](docs/releases/v0.1.5-preview.md) prepara una copia sintética para revisar un archivo con aprobación única. El operador confirmó en Kali la lectura nativa, la evidencia y el informe de Adam-Orchestrator. No requiere reinstalar Adam ni cambiar los MCP.
 
@@ -19,7 +19,7 @@ cd adam-ai
 Si ya tienes el paquete, puedes usar ese mismo instalador sin red:
 
 ```sh
-./install.sh --local /ruta/al/adam-ai-v0.1.6-preview-linux-amd64.tar.gz
+./install.sh --local /ruta/al/adam-ai-v0.1.6-preview.1-linux-amd64.tar.gz
 ```
 
 **Linux amd64:** Bash, GNU tar, gzip, coreutils y `flock`. Para clonar necesitas Git; la descarga pública usa `curl` anónimo, sin `gh`. Para una release privada, `./install.sh --private` pide permiso antes de usar una sesión existente de GitHub CLI. No hay cambio automático a credenciales si falla la descarga pública. Las tres vías verifican las mismas huellas del paquete y del ejecutable, e instalan solo `~/.local/bin/adam-ai`. No necesitas Go ni `sudo`.

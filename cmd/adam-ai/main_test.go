@@ -16,7 +16,7 @@ func TestArguments(t *testing.T) {
 		text string
 	}{
 		{[]string{"--help"}, 0, "adam-ai [preview]"},
-		{[]string{"--version"}, 0, "Adam-AI v0.1.6-preview\n"},
+		{[]string{"--version"}, 0, "Adam-AI v0.1.6-preview.1\n"},
 		{[]string{"install"}, 2, "no admitidos"},
 		{[]string{"sync"}, 2, "no admitidos"},
 		{[]string{"preview", "--yes"}, 2, "no admitidos"},
