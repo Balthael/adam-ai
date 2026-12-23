@@ -54,7 +54,8 @@ type resource struct {
 	agent                             core.AgentSpec
 	localConfig, privateRole          bool
 	documentProposal, documentBinding bool
-	workDrafts                        bool // v0.1.6 adam-work drafts; prior generations render without them
+	workDrafts                        bool // adam-work drafts; prior generations render without them
+	workDraftsV016                    bool // read-only comparison with the v0.1.6-preview wording
 	contextualSkills                  bool
 }
 
@@ -201,13 +202,11 @@ func (r resource) content(model string) string {
 		body += "For a requested synthetic document association, use `adam_propose_document` with no arguments. " +
 			"Only the operator can select or approve in the local OpenCode dialog. The proposal grants no access or authority and does not confirm an association.\n\n"
 		if r.workDrafts {
-			body += "For engagement work, draft only under `adam-work/` with `read`, `write` or `edit`; each access asks the operator. " +
-				"Write the engagement draft to `adam-work/engagement.json` (fields ID, Name, Client, Objectives, Reference, Window, Scope{Include,Exclude}, Rules{Allowed,Prohibited,Restrictions,Limits,Approvals,Work}; RFC 3339 UTC times), " +
-				"evidence notes under `adam-work/evidence/`, each finding as Markdown under `adam-work/findings/` and technical reports as Markdown under `adam-work/reports/`. " +
-				"Only the operator registers the engagement and archives files from the OpenCode palette; only an approved engagement accepts work. " +
-				"An archived finding is a candidate, never validated by you. To continue earlier work, ask the operator to run Resume Adam engagement and then read `adam-work/resume/<directory>/index.md`; never edit resume copies. " +
-				"This adam-work access is the only exception to later instructions that forbid reading files or recording a finding: " +
-				"you may read and draft files under adam-work/, but archiving and validation remain operator decisions, and outside adam-work/ those instructions stay in force.\n\n"
+			if r.workDraftsV016 {
+				body += workDraftsV016Text
+			} else {
+				body += workDraftsText
+			}
 		}
 		limit := "Do not run any other tool, load skills,"
 		if r.contextualSkills {
@@ -261,3 +260,29 @@ func (p Plan) resourceLines() []string {
 	}
 	return lines
 }
+
+// workDraftsV016Text is the v0.1.6-preview paragraph, kept to recognize and
+// upgrade that installed generation. It named only `write` and `edit`, which
+// GPT models in OpenCode 2.4.3 do not receive.
+const workDraftsV016Text = "For engagement work, draft only under `adam-work/` with `read`, `write` or `edit`; each access asks the operator. " +
+	"Write the engagement draft to `adam-work/engagement.json` (fields ID, Name, Client, Objectives, Reference, Window, Scope{Include,Exclude}, Rules{Allowed,Prohibited,Restrictions,Limits,Approvals,Work}; RFC 3339 UTC times), " +
+	"evidence notes under `adam-work/evidence/`, each finding as Markdown under `adam-work/findings/` and technical reports as Markdown under `adam-work/reports/`. " +
+	"Only the operator registers the engagement and archives files from the OpenCode palette; only an approved engagement accepts work. " +
+	"An archived finding is a candidate, never validated by you. To continue earlier work, ask the operator to run Resume Adam engagement and then read `adam-work/resume/<directory>/index.md`; never edit resume copies. " +
+	"This adam-work access is the only exception to later instructions that forbid reading files or recording a finding: " +
+	"you may read and draft files under adam-work/, but archiving and validation remain operator decisions, and outside adam-work/ those instructions stay in force.\n\n"
+
+// workDraftsText names every OpenCode file tool: the host offers `write` and
+// `edit` to some models and `patch` to others, under the same `edit` rules.
+const workDraftsText = "For engagement work, draft only under `adam-work/`. Use the file tools OpenCode offers you: `read`, and `write`, `edit` or `patch` (some models receive only `patch`); each access under adam-work/ asks the operator, and writes elsewhere are denied. " +
+	"If none of these tools is available, say so and show the drafts in the conversation for the operator to save. " +
+	"Write the engagement draft to `adam-work/engagement.json` as one JSON object with exactly these keys and types: " +
+	"`ID` (lowercase letters, digits and hyphens), `Name`, `Client`, `Objectives` and `Reference` (single strings; `Reference` is the authorization reference, required only for approval), " +
+	"`Window` and `Rules.Work` (objects with `Start` and `End` RFC 3339 times such as `2030-01-01T00:00:00Z`), `Scope` (`Include` and `Exclude` arrays of exact domains or IP addresses), " +
+	"and `Rules` with `Allowed` and `Prohibited` (arrays of lowercase method identifiers such as `review`; `Allowed` needs at least one) and `Restrictions`, `Limits` and `Approvals` (arrays of strings, empty when none). " +
+	"Do not add other keys such as `Status` or `Authorization`; write unconfirmed text as `pending`. " +
+	"Write evidence notes under `adam-work/evidence/`, each finding as Markdown under `adam-work/findings/` and technical reports as Markdown under `adam-work/reports/`. " +
+	"Only the operator registers the engagement and archives files from the OpenCode palette; only an approved engagement accepts work. " +
+	"An archived finding is a candidate, never validated by you. To continue earlier work, ask the operator to run Resume Adam engagement and then read `adam-work/resume/<directory>/index.md`; never edit resume copies. " +
+	"This adam-work access is the only exception to later instructions that forbid reading files or recording a finding: " +
+	"you may read and draft files under adam-work/, but archiving and validation remain operator decisions, and outside adam-work/ those instructions stay in force.\n\n"
