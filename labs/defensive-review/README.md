@@ -17,7 +17,7 @@ Usa una VM Linux desechable, sin red exterior, con un usuario de prueba y un mod
    cd "$caso" && opencode --standalone
    ```
 
-3. Selecciona `adam-orchestrator` y el modelo local en una sesión nueva. No uses el agente predeterminado en su lugar. La política de este caso deniega por defecto, mantiene cuatro skills por ID y pide aprobación para `read` de **un único nombre de archivo**. No concede shell, búsqueda, edición, delegación ni acceso a MCP. No copies otros archivos ni enlaces al directorio.
+3. Selecciona `adam-orchestrator` y el modelo local en una sesión nueva. No uses el agente predeterminado en su lugar. La política de este caso deniega por defecto, permite las cinco skills documentales base por ID y pide aprobación para `read` de **un único nombre de archivo**. No concede shell, búsqueda, edición, delegación ni acceso a MCP. No copies otros archivos ni enlaces al directorio.
 
 **Qué no interviene:** Engram no guarda E1; CodeGraph no indexa ni lee el archivo por Adam; Playwright no abre un navegador. Burp sigue siendo inventario e Interactsh sigue pendiente. Que OpenCode muestre uno de ellos conectado no demuestra que Adam disponga de sus herramientas, tenga permiso para llamarlas o haya obtenido un resultado.
 

@@ -2,6 +2,8 @@
 
 Instala **Adam-Orchestrator** una vez para tu usuario y selecciónalo desde distintos proyectos de OpenCode. Sus skills interpretan evidencia HTTP ya aportada; no escanean objetivos, conectan Burp ni comparten datos entre proyectos.
 
+**¿Ya tienes Core?** El [laboratorio v0.1.5-preview](docs/releases/v0.1.5-preview.md) prepara una copia sintética para revisar un archivo con aprobación única. El operador confirmó en Kali la lectura nativa, la evidencia y el informe de Adam-Orchestrator. No requiere reinstalar Adam ni cambiar los MCP.
+
 ## Instalación
 
 Para instalar el binario Linux amd64 desde una instalación limpia:
@@ -32,7 +34,7 @@ adam-ai
 
 ## Activa Core una vez
 
-En esta [prerelease](docs/releases/v0.1.4-preview.md), las instrucciones de Adam agrupan los datos pendientes del encargo y reutilizan lo confirmado en la sesión. Para tu prueba en Kali, sigue el [laboratorio defensivo de un archivo](labs/defensive-review/README.md). Se verificó la política de OpenCode; aún no se verificaron la lectura por el modelo, la evidencia E1 ni el informe.
+En la [prerelease del binario](docs/releases/v0.1.4-preview.md), las instrucciones de Adam agrupan los datos pendientes del encargo y reutilizan lo confirmado en la sesión. El [laboratorio complementario](labs/defensive-review/LEEME-v015.md) tiene su propio [registro de validación en Kali](docs/evidence/v0.1.5-preview-validacion-kali.md).
 
 El plan **Global (current user)** incluye [Engram, CodeGraph y Playwright](docs/releases/v0.1.3-preview.1.md). Quedan registrados, no conectados. Pulsa **T** en el destino global para cambiar la selección. Si Core ya está instalado, conserva sus modelos, agentes y skills. Para mantener registros exclusivos de un proyecto, sigue disponible **Configure ecosystem → T Project MCP integrations**.
 
