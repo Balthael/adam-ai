@@ -110,7 +110,7 @@ type Reply = {
   status: string; receipt?: Receipt; review?: Receipt & { Document: string; ExpiresAt: string }; integrity?: string
   references?: "confirmed" | "unconfirmed"; matches?: Receipt[]
   // Engagement work verbs; values come from the local helper, never the model.
-  detail?: string; engagements?: Summary[]; files?: WorkFile[]; records?: WorkRecord[]
+  detail?: string; engagements?: Summary[]; files?: WorkFile[]; truncated?: boolean; records?: WorkRecord[]
   registration?: { Engagement: { ID: string; Name: string; Client: string; Objectives: string; Reference: string;
     Window: { Start: string; End: string }; Rules: { Allowed: string[]; Prohibited: string[] };
     Scope: { Version: string; Include: { Value: string }[]; Exclude: { Value: string }[] } }; SHA256: string; ExpiresAt: string }

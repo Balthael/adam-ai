@@ -38,6 +38,7 @@ var (
 	ErrDraft       = errors.New("adam-work/engagement.json is missing, unsafe or not a valid engagement draft")
 	ErrNotApproved = errors.New("engagement is not approved with a declared authorization")
 	ErrSource      = errors.New("select a private regular file under adam-work/; findings and reports must be UTF-8 Markdown (.md)")
+	ErrRecordLimit = errors.New("engagement already holds the maximum number of archived records")
 )
 
 // Record is a verified, byte-free view of one archived item.
@@ -102,13 +103,14 @@ func (s *Service) Engagements() ([]engagementstore.Summary, error) {
 	return items, err
 }
 
-// Candidates lists archivable files under adam-work/ without reading them.
-func (s *Service) Candidates() ([]evidencestore.WorkFile, error) {
+// Candidates lists up to 64 archivable files under adam-work/ without
+// reading them, and reports whether more files exist.
+func (s *Service) Candidates() ([]evidencestore.WorkFile, bool, error) {
 	st := s.state
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if st.roots == nil {
-		return nil, ErrRoots
+		return nil, false, ErrRoots
 	}
 	return evidencestore.ListWorkFiles(st.roots, maxListed)
 }
@@ -197,6 +199,15 @@ func (s *Service) SelectArchive(session *Session, a Archive) (*Plan, ArchiveRevi
 	if err != nil {
 		observation.Close()
 		return nil, ArchiveReview{}, ErrRoots
+	}
+	// Keep every engagement within what Records and Resume can list.
+	if ids, err := store.List(e.ID); err != nil || len(ids) >= maxRecords {
+		observation.Close()
+		store.CloseProject()
+		if err != nil {
+			return nil, ArchiveReview{}, ErrImport
+		}
+		return nil, ArchiveReview{}, ErrRecordLimit
 	}
 	preview, err := store.Preview(e.ID, a.Path, workDeclaration(a))
 	if err != nil {

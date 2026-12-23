@@ -22,11 +22,16 @@ const helperDraft = `{"ID":"acme-web","Name":"ACME web review","Client":"ACME","
 // the operator's decision. It returns every reply and the exit code.
 func talk(t *testing.T, svc *projectdocs.Service, available bool, first, second string) ([]workReply, int) {
 	t.Helper()
+	return talkWith(t, svc, func() bool { return available }, first, second)
+}
+
+func talkWith(t *testing.T, svc *projectdocs.Service, recheck func() bool, first, second string) ([]workReply, int) {
+	t.Helper()
 	input, request := io.Pipe()
 	output, response := io.Pipe()
 	done := make(chan int, 1)
 	go func() {
-		done <- serveDocument(svc, func() bool { return available }, input, response, documentMemory{})
+		done <- serveDocument(svc, recheck, input, response, documentMemory{})
 		_ = response.Close()
 	}()
 	t.Cleanup(func() { _ = request.Close(); _ = output.Close() })

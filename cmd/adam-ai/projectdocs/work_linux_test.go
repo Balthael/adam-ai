@@ -302,9 +302,9 @@ func TestCandidatesListAdamWorkOnly(t *testing.T) {
 	write(t, filepath.Join(work, "shared.md"), "# shared\n")
 	must(t, os.Chmod(filepath.Join(work, "shared.md"), 0664))
 	write(t, filepath.Join(f.config.Workspace, "notes.md"), "# outside\n")
-	list, err := open(t, f).Candidates()
+	list, truncated, err := open(t, f).Candidates()
 	must(t, err)
-	if len(list) != 2 || list[0].Path != "adam-work/findings/h01.md" || !list[0].Safe || list[1].Path != "adam-work/shared.md" || list[1].Safe {
+	if truncated || len(list) != 2 || list[0].Path != "adam-work/findings/h01.md" || !list[0].Safe || list[1].Path != "adam-work/shared.md" || list[1].Safe {
 		t.Fatalf("candidates: %+v", list)
 	}
 }

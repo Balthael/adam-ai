@@ -98,22 +98,25 @@ type WorkFile struct {
 	Safe bool
 }
 
-// ListWorkFiles lists at most limit regular files under adam-work/, sorted,
-// excluding adam-work/resume/. It never creates directories or reads bytes.
-func ListWorkFiles(roots ProjectWorkspace, limit int) ([]WorkFile, error) {
+// ListWorkFiles lists at most limit regular files under adam-work/ in sorted
+// walk order, excluding adam-work/resume/, and reports whether more exist.
+// It never creates directories or reads bytes.
+func ListWorkFiles(roots ProjectWorkspace, limit int) ([]WorkFile, bool, error) {
 	ws, err := roots.Workspace()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer ws.Close()
 	root, err := openDirectory(ws, WorkDir, false)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var out []WorkFile
+	truncated := false
+	errFull := errors.New("listing limit reached")
 	var walk func(d *os.File, prefix string) error
 	walk = func(d *os.File, prefix string) error {
 		names, err := d.Readdirnames(-1)
@@ -149,7 +152,8 @@ func ListWorkFiles(roots ProjectWorkspace, limit int) ([]WorkFile, error) {
 					continue
 				}
 				if len(out) == limit {
-					return errors.New("too many files under adam-work")
+					truncated = true
+					return errFull
 				}
 				safe := st.Nlink == 1 && st.Uid == uint32(os.Geteuid()) && st.Mode&0022 == 0 && st.Size <= MaxArtifactSize
 				out = append(out, WorkFile{p, st.Size, safe})
@@ -159,7 +163,10 @@ func ListWorkFiles(roots ProjectWorkspace, limit int) ([]WorkFile, error) {
 	}
 	err = walk(root, WorkDir)
 	root.Close()
-	return out, err
+	if errors.Is(err, errFull) {
+		err = nil
+	}
+	return out, truncated, err
 }
 
 // ReadProject returns the managed bytes of one intact record of this

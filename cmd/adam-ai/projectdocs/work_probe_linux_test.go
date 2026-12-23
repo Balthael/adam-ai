@@ -204,17 +204,17 @@ func TestWorkProbeArchiveEngagementChangedAndPlanExclusion(t *testing.T) {
 		}
 		return nil
 	})
-	if rec == "" {
-		t.Logf("registry record not found under state/data; skipping tamper step")
-	} else {
-		t.Logf("registry record: %s", rec)
-		b, _ := os.ReadFile(rec)
-		info, _ := os.Stat(rec)
-		must(t, os.Remove(rec))
-		must(t, os.WriteFile(rec, b, info.Mode().Perm()))
-		if _, err := s.ConfirmArchive(sess, p, r); err == nil {
-			t.Fatal("archive confirmed after registry record replaced")
-		}
+	if filepath.Base(rec) != "acme-web.json" {
+		t.Fatalf("registry record not found: %q", rec)
+	}
+	b, err := os.ReadFile(rec)
+	must(t, err)
+	info, err := os.Stat(rec)
+	must(t, err)
+	must(t, os.Remove(rec))
+	must(t, os.WriteFile(rec, b, info.Mode().Perm()))
+	if _, err := s.ConfirmArchive(sess, p, r); err == nil {
+		t.Fatal("archive confirmed after registry record replaced")
 	}
 	_ = c
 }
@@ -476,21 +476,36 @@ func TestWorkProbeDemoPlanBlocksWork(t *testing.T) {
 	}
 }
 
-// S6: more than 256 records refuse Records and Resume without writing.
+// S6: archiving stops at 256 records, so Records and Resume keep working.
 func TestWorkProbeRecordsLimit(t *testing.T) {
-	f, _, work, s := approvedProject(t)
-	for i := 0; i < 257; i++ {
+	_, _, work, s := approvedProject(t)
+	for i := 0; i < 256; i++ {
 		name := fmt.Sprintf("e%03d.txt", i)
 		write(t, filepath.Join(work, "evidence", name), name)
 		archive(t, s, projectdocs.Archive{"acme-web", projectdocs.KindEvidence, "adam-work/evidence/" + name})
 	}
-	if _, err := s.Records("acme-web"); err == nil {
-		t.Fatal("257 records listed")
+	write(t, filepath.Join(work, "evidence", "e256.txt"), "e256")
+	if _, _, err := s.SelectArchive(projectdocs.NewSession(), projectdocs.Archive{"acme-web", projectdocs.KindEvidence, "adam-work/evidence/e256.txt"}); !errors.Is(err, projectdocs.ErrRecordLimit) {
+		t.Fatalf("257th archive: %v", err)
 	}
-	if _, _, err := s.SelectResume(projectdocs.NewSession(), "acme-web"); err == nil {
-		t.Fatal("resume over 256 records")
+	if records, err := s.Records("acme-web"); err != nil || len(records) != 256 {
+		t.Fatalf("records at the limit: %d %v", len(records), err)
 	}
-	_ = f
+	if _, _, err := s.SelectResume(projectdocs.NewSession(), "acme-web"); err != nil {
+		t.Fatalf("resume at the limit: %v", err)
+	}
+}
+
+// More than 64 candidate files list the first 64 and report truncation.
+func TestWorkProbeCandidatesTruncate(t *testing.T) {
+	f, _, work := workProject(t)
+	for i := 0; i < 70; i++ {
+		write(t, filepath.Join(work, "evidence", fmt.Sprintf("c%02d.txt", i)), "x")
+	}
+	files, truncated, err := open(t, f).Candidates()
+	if err != nil || !truncated || len(files) != 64 || files[0].Path != "adam-work/evidence/c00.txt" {
+		t.Fatalf("candidates: %d %v %v", len(files), truncated, err)
+	}
 }
 
 // A finding must be UTF-8 in the exact bytes the preview hashed.

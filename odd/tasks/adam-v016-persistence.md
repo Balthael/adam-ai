@@ -78,3 +78,36 @@ L7 · Permission tests that pinned the exact production header were updated to r
 L8 · Independent verifier: all S1–S9 met, no blockers. Probes (unsafe sources incl. symlink/hardlink/linked parents/modes/depth/size, approval binding, plan exclusion, engagement record replaced, resume integrity/no-overwrite/limits/0700 parents, strict draft JSON, helper edges) pass. User definition byte-identical to baseline; project diff additive. Unverified: OpenCode runtime matching of `adam-work/*` and the live TUI (needs a real OpenCode session).
 
 L9 · Addressed warnings: (1) the adam-work paragraph now states it is the only exception to later "do not read files / record a finding" text, which stays in force outside adam-work/ (embedded texts unchanged so prior generations stay recognizable); (2) removed the dead `workDrafts` limit variant; (3) registration dialog shows window, scope include/exclude and allowed/prohibited methods; (5) UTF-8 validation now reads after Preview and requires the preview hash; (6) TUI checks registration ID, resume engagement and directory prefix. Not changed: (4) `verify` with a 130–512 byte ID answers `unverified` instead of `invalid-request` (exit 1 both; unreachable from the TUI). Verifier probes added as `projectdocs/work_probe_linux_test.go` and `work_helper_probe_linux_test.go` plus `TestWorkProbeFindingRejectsNonUTF8`. Final: `go -C cmd/adam-ai vet ./...` exit 0; full suite exit 0 (`umask 0022`). Scratch removed.
+
+L10 · 2026-12-22 · Owner authorization:
+
+```text
+Autorizo expresamente el commit de v0.1.6-preview
+y el push a origin/main para ejecutar GitHub Actions,
+siempre que se cumplan los controles obligatorios.
+
+Mantén intactas las versiones anteriores.
+No utilices force push ni desactives controles.
+No repitas LAB-01 ni las pruebas locales acreditadas.
+
+Comprueba los resultados de la CI real y corrige
+únicamente los fallos atribuibles a este incremento.
+
+Mantén install.sh apuntando a un paquete disponible
+hasta que publiquemos la nueva versión, para no romper
+las instalaciones desde main.
+
+Una vez superada la CI:
+
+- Prepara el binario Linux amd64 de v0.1.6-preview.
+- Actualiza la versión y las huellas de distribución.
+- Prepara el paquete y SHA256SUMS.
+- Entrégame una prueba funcional breve para Kali.
+
+No crear todavía el tag ni publicar la release.
+Solicita esa autorización cuando esté preparada.
+```
+
+L11 · Commits `dae2909ae` (CI) and `6c5e7596a` (feature) pushed normally to main (ea0f8a082..6c5e7596a); v0.1.5-preview tag unchanged. RDD review-84135dbd21bbe520 (owner chose «Revisar este cambio»): risk, resilience and reliability admitted with warnings only (no blocker); readability refused by the host transport (output not admissible, then lens_already_in_progress); no receipt. Base CI/Windows Full Suite already fail on every main commit since v0.1.2 (internal/update SignPath tests, internal/catalog README badge).
+
+L12 · Follow-up for reviewer warnings: archiving is refused at 256 records (`ErrRecordLimit`, helper `record-limit`) so Records/Resume never brick; candidate listing truncates at 64 with a flag instead of failing; TUI reports whether an uncertain archive is present in Records; registry-tamper probe is now mandatory; helper recheck between review and confirmation is actually tested. Not addressed: no automated TUI test (requires OpenCode), runtime glob semantics unverified.

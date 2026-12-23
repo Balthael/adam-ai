@@ -39,14 +39,21 @@ func TestWorkProbeWorkHelperEdges(t *testing.T) {
 	if r, _ := talk(t, svc, true, "records acme-web\n", ""); len(r) != 1 || len(r[0].Records) != 0 {
 		t.Fatalf("records after refusals: %+v", r)
 	}
-	// Installation changed between review and confirm.
+	// Installation changed before the request is served.
+	if r, _ := talk(t, svc, false, "archive acme-web finding adam-work/findings/h 01.md\n", "confirm\n"); len(r) != 1 || r[0].Status != "installation-changed" {
+		t.Fatalf("recheck before review: %+v", r)
+	}
+	// Installation changed between the review and the confirmation.
 	calls := 0
-	_ = calls
-	if r, _ := talk(t, svc, false, "archive acme-web finding adam-work/findings/h 01.md\n", "confirm\n"); r[len(r)-1].Status != "installation-changed" {
-		t.Fatalf("recheck: %+v", r)
+	r, code := talkWith(t, svc, func() bool { calls++; return calls == 1 }, "archive acme-web finding adam-work/findings/h 01.md\n", "confirm\n")
+	if code != 1 || len(r) != 2 || r[0].Status != "archive-review" || r[1].Status != "installation-changed" {
+		t.Fatalf("recheck after review: %+v %d", r, code)
+	}
+	if r, _ := talk(t, svc, true, "records acme-web\n", ""); len(r) != 1 || len(r[0].Records) != 0 {
+		t.Fatalf("archived despite changed installation: %+v", r)
 	}
 	// Space path archives.
-	r, code := talk(t, svc, true, "archive acme-web finding adam-work/findings/h 01.md\n", "confirm\n")
+	r, code = talk(t, svc, true, "archive acme-web finding adam-work/findings/h 01.md\n", "confirm\n")
 	if code != 0 || r[len(r)-1].Status != "archived" || r[len(r)-1].Record.Name != "h 01.md" {
 		t.Fatalf("archive: %+v %d", r, code)
 	}

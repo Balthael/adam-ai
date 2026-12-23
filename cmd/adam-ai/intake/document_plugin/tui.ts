@@ -252,6 +252,7 @@ export default Plugin.define({
       const alert = (message: string) => flow.ask(() => dialog.alert({ title: label, message }))
       const why = (r: { status: string; detail?: string }) => r.detail ? `${r.status}: ${r.detail}` : r.status
       let pendingID: string | undefined
+      let pendingEngagement: string | undefined
       try {
         if (mode === "register") {
           const r = await flow.send("register")
@@ -316,7 +317,8 @@ export default Plugin.define({
           await alert("No files under adam-work/. Ask Adam to draft them there first.")
           return
         }
-        const path = await flow.ask(() => dialog.select({ title: "Select file",
+        const path = await flow.ask(() => dialog.select({
+          title: candidates.truncated ? "Select file (first 64 under adam-work/ shown; move archived files elsewhere to see more)" : "Select file",
           options: files.map(f => ({ title: `${f.Path} · ${f.Size} bytes${f.Safe ? "" : " · refused: shared, linked or too large"}`, value: f.Path })) }))
         const file = files.find(f => f.Path === path)
         if (!file) return
@@ -341,18 +343,36 @@ export default Plugin.define({
           label: { confirm: "Archive", cancel: "Cancel" } }))
         if (yes !== true) return
         pendingID = a.EvidenceID
+        pendingEngagement = id
         const saved = await flow.send("confirm")
         const rec = saved.record
-        await alert(saved.status === "archived" && rec && rec.EvidenceID === a.EvidenceID && rec.SHA256 === a.SHA256 && rec.Integrity === "intact"
-          ? `Archived ${a.Path} as ${a.Kind}.\nEvidence: ${rec.EvidenceID}\nLocal integrity: intact`
-          : `Archive not verified (${why(saved)}). Check records before retrying.\nEvidence: ${a.EvidenceID}`)
+        const ok = saved.status === "archived" && rec && rec.EvidenceID === a.EvidenceID && rec.SHA256 === a.SHA256 && rec.Integrity === "intact"
+        if (ok) pendingID = undefined
+        await alert(ok
+          ? `Archived ${a.Path} as ${a.Kind}.\nEvidence: ${rec!.EvidenceID}\nLocal integrity: intact`
+          : `Archive not verified (${why(saved)}).\nEvidence: ${a.EvidenceID}` + await located(id, a.EvidenceID))
       } catch {
-        await alert(pendingID
-          ? `Archive not verified. Check records before retrying.\nEvidence: ${pendingID}`
+        await alert(pendingID && pendingEngagement
+          ? `Archive not verified.\nEvidence: ${pendingID}` + await located(pendingEngagement, pendingID)
           : "Local document helper unavailable or changed. No approval can be reused.")
       } finally {
         flow.finish()
       }
+    }
+    // Report whether an uncertain archive was published, so it is not repeated.
+    async function located(id: string, evidence: string) {
+      try {
+        const r = await startHelperQuery("records " + id)
+        const hit = (r.records ?? []).find(rec => rec.EvidenceID === evidence)
+        return hit ? `\nRecords: ${evidence} is present (${hit.Integrity}); do not archive it again.`
+          : `\nRecords: ${evidence} is not present.`
+      } catch {
+        return "\nRecords could not be read."
+      }
+    }
+    const startHelperQuery = async (request: string) => {
+      const helper = startHelper(binding())
+      try { return await helper.send(request) } finally { helper.close() }
     }
     const unbind = ctx.keymap.layer(() => ({
       mode: "global",

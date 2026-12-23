@@ -20,6 +20,7 @@ type workReply struct {
 	Detail       string                          `json:"detail,omitempty"`
 	Engagements  []engagementstore.Summary       `json:"engagements,omitempty"`
 	Files        []evidencestore.WorkFile        `json:"files,omitempty"`
+	Truncated    bool                            `json:"truncated,omitempty"`
 	Records      []projectdocs.Record            `json:"records,omitempty"`
 	Registration *projectdocs.RegistrationReview `json:"registration,omitempty"`
 	Engagement   *engagementstore.Summary        `json:"engagement,omitempty"`
@@ -72,11 +73,11 @@ func serveWork(svc *projectdocs.Service, recheck func() bool, request string, r 
 		}
 		return send(workReply{Status: "engagements", Engagements: list}, 0)
 	case "candidates":
-		files, err := svc.Candidates()
+		files, truncated, err := svc.Candidates()
 		if err != nil {
 			return fail("candidates-unavailable", err)
 		}
-		return send(workReply{Status: "candidates", Files: files}, 0)
+		return send(workReply{Status: "candidates", Files: files, Truncated: truncated}, 0)
 	case "records":
 		if len(fields) != 2 {
 			return fail("invalid-request", nil)
@@ -211,6 +212,8 @@ func archiveStatus(err error) string {
 	switch {
 	case errors.Is(err, projectdocs.ErrNotApproved):
 		return "engagement-not-approved"
+	case errors.Is(err, projectdocs.ErrRecordLimit):
+		return "record-limit"
 	case errors.Is(err, projectdocs.ErrSource):
 		return "source-refused"
 	case errors.Is(err, projectdocs.ErrEngagement):
