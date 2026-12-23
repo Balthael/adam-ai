@@ -103,9 +103,21 @@ export function proofTime(value: unknown, session: string, message: string, call
 }
 
 type Receipt = { ProjectKey: string; EngagementID: string; EvidenceID: string; SHA256: string; Size: number }
+export type Summary = { ID: string; Name: string; Client: string; Status: string }
+export type WorkFile = { Path: string; Size: number; Safe: boolean }
+export type WorkRecord = Receipt & { ImportedAt: string; Kind: string; Name: string; Integrity: string }
 type Reply = {
   status: string; receipt?: Receipt; review?: Receipt & { Document: string; ExpiresAt: string }; integrity?: string
   references?: "confirmed" | "unconfirmed"; matches?: Receipt[]
+  // Engagement work verbs; values come from the local helper, never the model.
+  detail?: string; engagements?: Summary[]; files?: WorkFile[]; records?: WorkRecord[]
+  registration?: { Engagement: { ID: string; Name: string; Client: string; Objectives: string; Reference: string;
+    Window: { Start: string; End: string }; Rules: { Allowed: string[]; Prohibited: string[] };
+    Scope: { Version: string; Include: { Value: string }[]; Exclude: { Value: string }[] } }; SHA256: string; ExpiresAt: string }
+  engagement?: Summary; record?: WorkRecord; directory?: string
+  archive?: { EngagementID: string; Kind: string; Path: string; ProjectKey: string; EvidenceID: string;
+    SHA256: string; Size: number; ExpiresAt: string }
+  resume?: { EngagementID: string; Directory: string; Records: WorkRecord[]; Copies: number; ExpiresAt: string }
 }
 
 function measuredHelper(d: Binding) {
@@ -163,7 +175,7 @@ export function startHelper(d: Binding) {
   child.stdout.on("end", () => stop(false))
   child.stdout.on("data", (chunk: Buffer) => {
     received += chunk.length
-    if (received > 8192) {
+    if (received > 262144) { // Bounded: up to 256 verified records per reply.
       child.kill()
       stop(true)
       return

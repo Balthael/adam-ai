@@ -1,0 +1,80 @@
+# Adam-AI v0.1.6-preview · CI repair and persistent engagement work
+Base: `v0.1.5-preview` (`ea0f8a082`), detached worktree `adam-ai-worktrees/v016-evidence`. Delivery: ask-on-risk; forecast ~1500 authored lines. Repository rule: no branch, commit, push, tag or release without separate owner authorization.
+Runner: `GOTOOLCHAIN=local GOWORK=off GOPROXY=off go -C cmd/adam-ai test -mod=readonly -count=1 ./...` (focused `-run` first); `go -C cmd/adam-ai vet ./...`.
+
+## Specs
+- S1. «Identificar la causa de los tres fallos MCP.» «Preparar las dependencias necesarias del runner, incluido bubblewrap cuando corresponda.»
+- S2. «Resolver la dependencia inesperada internal/versions detectada por TestPassiveExecutable.» Owner choice: «Registrar ambas dependencias (Recomendado)».
+- S3. «No eliminar pruebas ni relajar sus condiciones.» «No repetir LAB-01 ni las validaciones funcionales ya aceptadas.» «Conserva v0.1.5-preview publicada e intacta.»
+- S4. «Persistencia de evidencias por engagement.»
+- S5. «Persistencia de hallazgos e informes.» «Utilizar Markdown para los informes técnicos.»
+- S6. «Recuperación del trabajo desde una nueva sesión.»
+- S7. «Reutilizar los almacenes de U4 y U6.» «No crear otra interfaz ni otro motor de almacenamiento.» «OpenCode debe seguir siendo el entorno de trabajo.»
+- S8. «Mantener la aprobación humana y el aislamiento.» Owner choices: «Borradores en adam-work/ (Recomendado)» — the agent writes only inside `adam-work/` with native `edit`/`read` set to `ask`; the operator archives from the palette after reviewing size, SHA-256 and destination. «Solo aprobados (Recomendado)» — the agent drafts `adam-work/engagement.json`; the operator registers it in U4; only an `approved` engagement with declared authorization accepts archived work.
+- S9. «Entregar funcionalidades nuevas, no otro laboratorio equivalente al anterior.»
+
+Assumptions (not owner requirements): findings are stored as candidates and never promoted automatically (adam-ai.md §29); validation stays a later human decision. Recovery copies only Markdown findings/reports back to `adam-work/resume/` for the agent; evidence bytes stay in the managed store and are listed by metadata. Engram remains optional; recovery uses the local store.
+
+### Design contract (shared by T2–T6)
+- Draft engagement `adam-work/engagement.json`: strict JSON, ≤64 KiB, unknown keys rejected: `ID, Name, Client, Objectives, Reference?, Window{Start,End}, Scope{Include[],Exclude[]}, Rules{Allowed[],Prohibited[],Restrictions[],Limits[],Approvals[],Work{Start,End}}`. Registration sets `Created/Updated`; the operator chooses draft or approved (approved requires `Reference`, sets `Authorization: declared`). U4 `Create` stays immutable.
+- Archivable sources: canonical workspace-relative regular files under `adam-work/` (not `adam-work/resume/`), ≤4 MiB. Kinds `evidence` (any file), `finding` and `report` (`.md`, valid UTF-8). Stored as U6 records under the selected engagement.
+- Helper protocol (one line per request, ≤512 B): `engagements`, `candidates`, `register <path>` → review → `confirm|cancel`, `archive <engagement> <kind> <path>` → review → `confirm|cancel`, `records <engagement>`, `resume <engagement>` → review → `confirm|cancel`. Existing demo verbs unchanged.
+- Resume writes a new `adam-work/resume/<engagement>-<UTC>/` with `index.md` and copies of verified finding/report Markdown; never overwrites.
+
+## Tasks
+- T1 · S1–S3 · inline · done locally: workflow installs strace+bubblewrap and grants userns only to `/usr/bin/bwrap` (official Ubuntu profile preferred); filemerge/versions registered; e2e version derived from `install.sh`. Independent verifier: no blockers (L3). Runner proof needs a push (not authorized). Risk: item 5.
+- T2 · S4,S7,S8 · inline · done: U4 project `List`; `SelectRegistration/ConfirmRegistration` from `adam-work/engagement.json` (L5).
+- T3 · S4,S5,S7,S8 · inline · done: `NewProjectWork`, `WorkSource`, `SelectArchive/ConfirmArchive` (approved only), kinds evidence/finding/report (L5).
+- T4 · S6 · inline · done: `Records` (re-verified, no Engram) and `SelectResume/ConfirmResume` exporting `adam-work/resume/<id>-<UTC>/` (L5).
+- T5 · S4–S8 · inline · done: helper verbs (L6) and palette commands Register/Archive/Resume in `tui.ts`; helper reply cap 8 KiB→256 KiB in `operator.ts`. TS checked with `node --experimental-strip-types --check` only; no OpenCode run (L7).
+- T6 · S8 · inline · done: project definition adds `read`/`edit` ask on `adam-work/*` and `edit` deny on `adam-work/resume/*` behind `workDrafts`; v0.1.4/v0.1.5 generation recognized for upgrade (L7). Risk: item 2.
+- T7 · S9 · inline · done: ADR 0009, configurator README, `docs/releases/v0.1.6-preview.md` draft; independent verification without blockers (L8); warnings addressed (L9). Risk: items 1–2. No commit: not authorized.
+
+## Log
+L1 · 2026-12-22 · Original request:
+
+```text
+Conserva v0.1.5-preview publicada e intacta.
+
+Realiza una corrección focalizada de CI:
+
+- Identificar la causa de los tres fallos MCP.
+- Preparar las dependencias necesarias del runner,
+  incluido bubblewrap cuando corresponda.
+- Resolver la dependencia inesperada internal/versions
+  detectada por TestPassiveExecutable.
+- No eliminar pruebas ni relajar sus condiciones.
+- No repetir LAB-01 ni las validaciones funcionales
+  ya aceptadas.
+
+Después, continúa con v0.1.6-preview:
+
+- Persistencia de evidencias por engagement.
+- Persistencia de hallazgos e informes.
+- Recuperación del trabajo desde una nueva sesión.
+- Reutilizar los almacenes de U4 y U6.
+- Utilizar Markdown para los informes técnicos.
+- Mantener la aprobación humana y el aislamiento.
+
+No crear otra interfaz ni otro motor de almacenamiento.
+OpenCode debe seguir siendo el entorno de trabajo.
+
+Entregar funcionalidades nuevas, no otro laboratorio
+equivalente al anterior.
+```
+
+L2 · CI root causes: runner `ubuntu-24.04` lacks `/usr/bin/bwrap`; Adam's MCP launchers fail closed. `filemerge` (linked since v0.1.1 for user MCP JSONC) imports constant-only `internal/versions`. Hidden failure: e2e expected `Adam-AI dev`; binary reports the release pinned in `install.sh`/`main_test.go`. Local: `go -C cmd/adam-ai vet ./...` exit 0; full `cmd/adam-ai` suite exit 0.
+
+L3 · Independent verifier: all S1–S3 met; baseline copy fails with `internal/versions`, change passes. Warning about `flags=(unconfined)` addressed by preferring Ubuntu's `bwrap-userns-restrict` profile. bubblewrap ≥0.8 on noble not confirmed without the runner.
+
+L4 · Map (Engram #6277): project mode only knows engagement `demo`; U4 form is lab-only; agent tool takes no arguments; no Finding/Report type. Owner selected adam-work drafts and approved-only engagements.
+
+L5 · T2–T4 implemented in `evidencestore/work_linux.go`, `projectdocs/work_linux.go`, small edits to `evidencestore/{project,store}_linux.go`, `engagementstore/{store,project}_linux.go`, `projectdocs/document_linux.go`. Tests `projectdocs/work_linux_test.go` written after code; mutation checks: removing the approved check fails `TestArchiveRequiresApprovedEngagement`; accepting `adam-work/resume/` fails two tests. Existing `evidencestore`, `engagementstore`, `projectdocs` suites pass.
+
+L6 · Helper verbs in `work_helper_linux.go`; `maxDocumentRequest` 128→512. `work_helper_linux_test.go` plus existing `TestDocumentHelperOperatorProtocol` pass under `umask 0022` (under the default `0002` the product refuses group-writable test directories, as designed).
+
+L7 · Permission tests that pinned the exact production header were updated to require the new exact rules (project: one `read`, two `edit`; user: none). Upgrade regression found and fixed: the reconstruction loop did not apply the review description/objective of the v0.1.4/v0.1.5 generation; `TestReleasedProjectDefinitionUpgradesToWorkDrafts` (digests f6515b93…/9ebd2d76… measured from the `ea0f8a08` code in scratch) failed with «unrecognized ownership record» before the fix and passes after. Full `cmd/adam-ai` suite and `go vet ./...` pass under `umask 0022`. Binary version and `install.sh` unchanged (release step not authorized).
+
+L8 · Independent verifier: all S1–S9 met, no blockers. Probes (unsafe sources incl. symlink/hardlink/linked parents/modes/depth/size, approval binding, plan exclusion, engagement record replaced, resume integrity/no-overwrite/limits/0700 parents, strict draft JSON, helper edges) pass. User definition byte-identical to baseline; project diff additive. Unverified: OpenCode runtime matching of `adam-work/*` and the live TUI (needs a real OpenCode session).
+
+L9 · Addressed warnings: (1) the adam-work paragraph now states it is the only exception to later "do not read files / record a finding" text, which stays in force outside adam-work/ (embedded texts unchanged so prior generations stay recognizable); (2) removed the dead `workDrafts` limit variant; (3) registration dialog shows window, scope include/exclude and allowed/prohibited methods; (5) UTF-8 validation now reads after Preview and requires the preview hash; (6) TUI checks registration ID, resume engagement and directory prefix. Not changed: (4) `verify` with a 130–512 byte ID answers `unverified` instead of `invalid-request` (exit 1 both; unreachable from the TUI). Verifier probes added as `projectdocs/work_probe_linux_test.go` and `work_helper_probe_linux_test.go` plus `TestWorkProbeFindingRejectsNonUTF8`. Final: `go -C cmd/adam-ai vet ./...` exit 0; full suite exit 0 (`umask 0022`). Scratch removed.

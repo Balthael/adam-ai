@@ -286,14 +286,14 @@ func (s Store) Get(id string) (core.Engagement, error) {
 	return readRecord(d, id)
 }
 func (s Store) List() ([]Summary, error) {
-	d, err := s.directory(false)
+	d, done, err := s.listDirectory()
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	defer d.Close()
+	defer done()
 	var items []Summary
 	var rejected RejectedEntries
 	for {

@@ -15,7 +15,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/projectdocs"
 )
 
-const maxDocumentRequest = 128
+const maxDocumentRequest = 512
 
 type documentReply struct {
 	Status     string                `json:"status"`
@@ -86,6 +86,8 @@ func serveDocument(svc *projectdocs.Service, recheck func() bool, in io.Reader, 
 		return fail("invalid-request")
 	}
 	switch request := string(line); {
+	case workVerb(request):
+		return serveWork(svc, recheck, request, r, out)
 	case request == "initialize-demo\n":
 		if !recheck() || svc.InitializeDemo() != nil {
 			return fail("draft-unavailable")

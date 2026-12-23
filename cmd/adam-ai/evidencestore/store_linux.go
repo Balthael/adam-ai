@@ -75,7 +75,11 @@ func (s *Store) Preview(engagementID, source string, decl core.EvidenceDeclarati
 	if !validDeclaration(decl) {
 		return Preview{}, errors.New("declare a kind and provenance; all declaration fields must be printable and at most 1024 bytes")
 	}
-	if s.project != nil && (engagementID != s.project.engagement || source != ProjectInventoryFile) {
+	if s.project != nil && s.project.work && (engagementID != s.project.engagement || !WorkSource(source)) {
+		return Preview{}, errNotWorkSource
+	}
+	inventory := s.project != nil && !s.project.work
+	if inventory && (engagementID != s.project.engagement || source != ProjectInventoryFile) {
 		return Preview{}, errNotProjectInventory
 	}
 	in, err := s.openSource(source)
@@ -83,14 +87,14 @@ func (s *Store) Preview(engagementID, source string, decl core.EvidenceDeclarati
 		return Preview{}, fmt.Errorf("open workspace artifact: %w", err)
 	}
 	defer in.close()
-	if s.project != nil && in.stamp.size != int64(len(InventoryFixtureText)) {
+	if inventory && in.stamp.size != int64(len(InventoryFixtureText)) {
 		return Preview{}, errNotProjectInventory
 	}
 	hash, err := in.digest(io.Discard)
 	if err != nil {
 		return Preview{}, fmt.Errorf("read workspace artifact: %w", err)
 	}
-	if s.project != nil && hash != projectInventoryHash {
+	if inventory && hash != projectInventoryHash {
 		return Preview{}, errNotProjectInventory
 	}
 	if err := s.checkSource(source, in.stamp); err != nil {

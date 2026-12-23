@@ -55,6 +55,31 @@ func (s Store) createDirectory() (*os.File, func() error, func(), error) {
 	}, tree.Close, nil
 }
 
+// listDirectory opens the registry for List without creating it. Project
+// roots are rechecked first; an absent registry is os.ErrNotExist.
+func (s Store) listDirectory() (*os.File, func(), error) {
+	if s.project == nil {
+		d, err := s.directory(false)
+		if err != nil {
+			return nil, nil, err
+		}
+		return d, func() { d.Close() }, nil
+	}
+	if err := s.project.checkRoots(); err != nil {
+		return nil, nil, err
+	}
+	tree, err := s.project.openDirectory()
+	if err != nil {
+		return nil, nil, err
+	}
+	d, err := tree.Open(nil)
+	if err != nil {
+		tree.Close()
+		return nil, nil, err
+	}
+	return d, func() { d.Close(); tree.Close() }, nil
+}
+
 // Observation pins an immutable registry entry and its ancestors for a
 // pending approval. Even replacing the record with identical JSON is a change.
 type Observation struct {

@@ -54,6 +54,7 @@ type resource struct {
 	agent                             core.AgentSpec
 	localConfig, privateRole          bool
 	documentProposal, documentBinding bool
+	workDrafts                        bool // v0.1.6 adam-work drafts; prior generations render without them
 	contextualSkills                  bool
 }
 
@@ -174,6 +175,14 @@ func (r resource) content(model string) string {
 	if r.documentProposal {
 		frontmatter += `,{"action":"adam_propose_document","resource":"proposal","effect":"allow"}`
 	}
+	if r.documentProposal && r.workDrafts {
+		frontmatter += "" +
+			// Engagement drafts: every read or write under adam-work/ asks the
+			// operator; resume copies stay exactly as the store exported them.
+			`,{"action":"read","resource":"adam-work/*","effect":"ask"}` +
+			`,{"action":"edit","resource":"adam-work/*","effect":"ask"}` +
+			`,{"action":"edit","resource":"adam-work/resume/*","effect":"deny"}`
+	}
 	if r.contextualSkills {
 		for _, id := range r.agent.Skills {
 			frontmatter += `,{"action":"skill","resource":` + strconv.Quote(id) + `,"effect":"allow"}`
@@ -191,6 +200,15 @@ func (r resource) content(model string) string {
 	if r.documentProposal {
 		body += "For a requested synthetic document association, use `adam_propose_document` with no arguments. " +
 			"Only the operator can select or approve in the local OpenCode dialog. The proposal grants no access or authority and does not confirm an association.\n\n"
+		if r.workDrafts {
+			body += "For engagement work, draft only under `adam-work/` with `read`, `write` or `edit`; each access asks the operator. " +
+				"Write the engagement draft to `adam-work/engagement.json` (fields ID, Name, Client, Objectives, Reference, Window, Scope{Include,Exclude}, Rules{Allowed,Prohibited,Restrictions,Limits,Approvals,Work}; RFC 3339 UTC times), " +
+				"evidence notes under `adam-work/evidence/`, each finding as Markdown under `adam-work/findings/` and technical reports as Markdown under `adam-work/reports/`. " +
+				"Only the operator registers the engagement and archives files from the OpenCode palette; only an approved engagement accepts work. " +
+				"An archived finding is a candidate, never validated by you. To continue earlier work, ask the operator to run Resume Adam engagement and then read `adam-work/resume/<directory>/index.md`; never edit resume copies. " +
+				"This adam-work access is the only exception to later instructions that forbid reading files or recording a finding: " +
+				"you may read and draft files under adam-work/, but archiving and validation remain operator decisions, and outside adam-work/ those instructions stay in force.\n\n"
+		}
 		limit := "Do not run any other tool, load skills,"
 		if r.contextualSkills {
 			limit = "Apart from loading a permitted Core skill or making the inert document proposal, do not run tools,"

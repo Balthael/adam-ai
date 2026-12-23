@@ -19,6 +19,7 @@ type projectAdapter struct {
 	dest       ProjectDirectory
 	engagement string
 	guard      func() error
+	work       bool // adam-work sources instead of the synthetic inventory
 }
 
 // ProjectWorkspace supplies the trusted, identity-bound source directory.
@@ -44,7 +45,7 @@ func NewProject(roots ProjectWorkspace, dest ProjectDirectory, engagementID stri
 	if !core.ValidID(engagementID) {
 		return nil, errors.New("invalid engagement ID")
 	}
-	return &Store{project: &projectAdapter{roots, dest, engagementID, guard}}, nil
+	return &Store{project: &projectAdapter{roots, dest, engagementID, guard, false}}, nil
 }
 
 func (s *Store) CloseProject() {
@@ -83,6 +84,9 @@ func (s *Store) projectEngagementDir(id string, create bool) (*os.File, error) {
 }
 
 func (s *Store) openProjectSource(path string) (artifactReader, error) {
+	if s.project.work {
+		return s.openWorkSource(s.project.roots, path)
+	}
 	if path != ProjectInventoryFile {
 		return artifactReader{}, errNotProjectInventory
 	}

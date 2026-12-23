@@ -221,13 +221,13 @@ func TestProjectDocumentAdapterInCore(t *testing.T) {
 		}
 	}
 	body := projectBytes(t, project+"/"+orchestratorPath)
-	permissions := `permissions: [{"action":"*","resource":"*","effect":"deny"},{"action":"adam_propose_document","resource":"proposal","effect":"allow"}`
+	permissions := `permissions: [{"action":"*","resource":"*","effect":"deny"},{"action":"adam_propose_document","resource":"proposal","effect":"allow"},{"action":"read","resource":"adam-work/*","effect":"ask"},{"action":"edit","resource":"adam-work/*","effect":"ask"},{"action":"edit","resource":"adam-work/resume/*","effect":"deny"}`
 	for _, id := range []string{"adam-engagement-intake", "adam-scope-handling", "adam-evidence-handling", "adam-hypothesis-handling", "adam-finding-review", "adam-http-transport-review", "adam-cookie-attribute-review"} {
 		permissions += `,{"action":"skill","resource":"` + id + `","effect":"allow"}`
 	}
 	permissions += "]\n"
 	if !strings.Contains(body, permissions) {
-		t.Fatal("expected deny-all followed only by the inert proposal and exact Core skill IDs")
+		t.Fatal("expected deny-all followed only by the inert proposal, the adam-work ask rules and exact Core skill IDs")
 	}
 	if err := s.ApplyCore(projectPlan(t, s, intake.CoreConfig{}, true), true); err != nil {
 		t.Fatal(err)

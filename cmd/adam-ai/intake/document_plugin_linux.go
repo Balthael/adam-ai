@@ -194,20 +194,29 @@ func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan
 			proposal, contextual bool
 			body                 string
 			skills               []string
+			review               bool // v0.1.4/v0.1.5 review description and objective
 		}
-		previous := []generation{{false, true, previousUserIntro + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions, s.resource.agent.Skills}}
+		description, objective := legacy.resource.description, legacy.resource.agent.Objective
+		previous := []generation{{false, true, previousUserIntro + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions, s.resource.agent.Skills, false}}
 		if s.project {
-			previous = []generation{{true, true, previousProjectIntro + "\n" + projectInstructions + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions, s.resource.agent.Skills},
-				{true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview + "\n" + httpRetestInstructions, s.resource.agent.Skills},
-				{true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview, s.resource.agent.Skills},
-				{true, true, orchestratorBody + "\n" + projectInstructions, projectSkillIDs[:]},
-				{true, false, orchestratorBody + "\n" + previousProjectInstructions, projectSkillIDs[:]},
-				{true, false, orchestratorBody, projectSkillIDs[:]}, {false, false, orchestratorBody, projectSkillIDs[:]}}
+			// The first entry is v0.1.4/v0.1.5: the current body without adam-work drafts.
+			previous = []generation{{true, true, s.resource.body, s.resource.agent.Skills, true},
+				{true, true, previousProjectIntro + "\n" + projectInstructions + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions, s.resource.agent.Skills, false},
+				{true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview + "\n" + httpRetestInstructions, s.resource.agent.Skills, false},
+				{true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview, s.resource.agent.Skills, false},
+				{true, true, orchestratorBody + "\n" + projectInstructions, projectSkillIDs[:], false},
+				{true, false, orchestratorBody + "\n" + previousProjectInstructions, projectSkillIDs[:], false},
+				{true, false, orchestratorBody, projectSkillIDs[:], false}, {false, false, orchestratorBody, projectSkillIDs[:], false}}
 		}
 		for _, prior := range previous {
 			legacy.resource.agent.Skills = prior.skills
 			legacy.resource.contextualSkills = prior.contextual
 			legacy.resource.documentProposal, legacy.resource.body = prior.proposal, prior.body
+			legacy.resource.workDrafts = false
+			legacy.resource.description, legacy.resource.agent.Objective = description, objective
+			if prior.review {
+				legacy.resource.description, legacy.resource.agent.Objective = reviewDescription, reviewObjective
+			}
 			old, oldErr := legacy.Preview(true)
 			if errors.Is(oldErr, errUnrecognizedReceipt) {
 				continue

@@ -79,6 +79,7 @@ type serviceState struct {
 	engagements engagementstore.Store
 	now         func() time.Time
 	pending     *pending
+	work        *workPending // registration, archive or resume; see work_linux.go
 }
 
 type pending struct {
@@ -123,6 +124,10 @@ func (s *Service) Close() {
 		st.pending.close()
 		st.pending = nil
 	}
+	if st.work != nil {
+		st.work.close()
+		st.work = nil
+	}
 	if st.roots != nil {
 		st.roots.Close()
 		st.roots = nil
@@ -135,7 +140,7 @@ func (s *Service) InitializeDemo() error {
 	st := s.state
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	if st.roots == nil || st.pending != nil {
+	if st.roots == nil || st.pending != nil || st.work != nil {
 		return ErrPlan
 	}
 	if e, err := st.engagements.Get(DemoEngagement); err == nil {
@@ -161,12 +166,8 @@ func (s *Service) Select(session *Session, sel Selection) (*Plan, Review, error)
 	if st.roots == nil || session == nil || !session.issued {
 		return nil, Review{}, ErrPlan
 	}
-	if st.pending != nil {
-		if st.now().Before(st.pending.review.ExpiresAt) {
-			return nil, Review{}, ErrPlan
-		}
-		st.pending.close()
-		st.pending = nil
+	if err := st.ready(session); err != nil {
+		return nil, Review{}, err
 	}
 	if sel.Document != Inventory {
 		return nil, Review{}, ErrSelection

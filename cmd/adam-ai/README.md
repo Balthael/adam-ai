@@ -160,6 +160,44 @@ The test provisions the known Linuxbrew Engram 3.7.2 binary from
 HOME. It drives the public configurator and the document helper without
 starting OpenCode. Only Engram creates a sandbox.
 
+## Persist engagement work in OpenCode
+
+Project Core lets Adam-Orchestrator keep its work for an engagement across
+sessions. OpenCode stays the workspace: the agent drafts files, and you decide
+what the local stores keep. There is no other UI or storage engine. Engagements
+use the U4 registry and archived files use U6 copies, both under the project's
+private XDG directories.
+
+1. **Draft.** Adam reads and writes only under `adam-work/`. OpenCode asks
+   before each access (`read`/`edit` set to `ask`). Prefer **Allow once**.
+   Adam writes the engagement draft to `adam-work/engagement.json`, evidence
+   notes under `adam-work/evidence/`, findings as Markdown under
+   `adam-work/findings/` and technical reports as Markdown under
+   `adam-work/reports/`.
+2. **Register Adam engagement** (palette). Review the parsed ID, name, client,
+   objectives, scope version and draft SHA-256. Choose **Register as approved**
+   (requires `Reference`, records a declared authorization) or **Register as
+   draft**. The record is immutable; the ID `demo` is reserved.
+3. **Archive Adam work** (palette). Select an approved engagement, a file under
+   `adam-work/` and its kind: `evidence` (any file), `finding` or `report`
+   (UTF-8 `.md` only). Check the size, SHA-256, evidence ID and destination,
+   then select **Archive**. The review expires after two minutes and is
+   consumed on the first attempt. A file changed after the review is refused.
+   A draft engagement cannot receive work. An archived finding is a candidate;
+   nothing validates or promotes it.
+4. **Resume Adam engagement** (palette), in any later session. Adam re-verifies
+   every record against its local copy, without Engram, and lists damaged ones.
+   After you confirm, it writes a new `adam-work/resume/<engagement>-<UTC>/`
+   with `index.md` and copies of the intact findings and reports. Ask Adam to
+   read that `index.md`. Evidence bytes stay in the store and are listed by
+   metadata. Adam may not edit resume copies; they are never archivable.
+
+Files and their parent directories must belong to you and must not be group-
+or other-writable, hard-linked or larger than 4 MiB. With `umask 0002`, run
+`chmod -R go-w adam-work` before archiving. The store never replaces or deletes
+a record: to correct a report, archive a new version. Integrity checks are
+local SHA-256 comparisons, not signatures or proof of time.
+
 ## Model preferences
 
 OpenCode V2 is needed to use the installed definitions, not to write or
