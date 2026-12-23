@@ -30,11 +30,37 @@ jobs:
         run: |
           # Adam's MCP launchers require /usr/bin/bwrap and refuse to run
           # without it; tests exercise the real sandbox, not a fallback.
-          if ! command -v strace >/dev/null || [ ! -x /usr/bin/bwrap ]; then
+          # CodeGraph's sandbox uses --overlay-src/--tmp-overlay, added in
+          # bubblewrap 0.11.0; Ubuntu 24.04 ships 0.9.0. Build the pinned
+          # upstream release (SHA-256 published by GitHub for the asset).
+          bwrap_version=0.13.1
+          bwrap_sha256=0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d
+          overlay() {
+            [ -x /usr/bin/bwrap ] && /usr/bin/bwrap --help 2>&1 | grep -q -- '--overlay-src'
+          }
+          if ! command -v strace >/dev/null || ! overlay; then
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends strace bubblewrap
+            sudo apt-get install -y --no-install-recommends strace meson ninja-build pkg-config libcap-dev
           fi
-          probe() { /usr/bin/bwrap --unshare-all --die-with-parent --ro-bind / / true; }
+          if ! overlay; then
+            src="$RUNNER_TEMP/bubblewrap"
+            mkdir -p "$src"
+            curl --disable -fsSL --proto '=https' -o "$src.tar.xz" \
+              "https://github.com/containers/bubblewrap/releases/download/v$bwrap_version/bubblewrap-$bwrap_version.tar.xz"
+            echo "$bwrap_sha256  $src.tar.xz" | sha256sum -c -
+            tar -xJf "$src.tar.xz" -C "$src" --strip-components=1
+            meson setup "$src/build" "$src" -Dman=disabled -Dtests=false -Dselinux=disabled \
+              -Dbash_completion=disabled -Dzsh_completion=disabled
+            ninja -C "$src/build"
+            sudo install -o root -g root -m 0755 "$src/build/bwrap" /usr/bin/bwrap
+            overlay
+          fi
+          scratch=$(mktemp -d)
+          mkdir "$scratch/src"
+          probe() {
+            /usr/bin/bwrap --unshare-all --die-with-parent --ro-bind / / \
+              --overlay-src "$scratch/src" --tmp-overlay /mnt true
+          }
           if ! probe; then
             # Ubuntu 24.04 restricts unprivileged user namespaces through
             # AppArmor; the sysctl stays enabled. Prefer the distribution's
