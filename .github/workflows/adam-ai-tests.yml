@@ -28,9 +28,30 @@ jobs:
 
       - name: Prepare Linux executable tests
         run: |
-          if ! command -v strace >/dev/null; then
+          # Adam's MCP launchers require /usr/bin/bwrap and refuse to run
+          # without it; tests exercise the real sandbox, not a fallback.
+          if ! command -v strace >/dev/null || [ ! -x /usr/bin/bwrap ]; then
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends strace
+            sudo apt-get install -y --no-install-recommends strace bubblewrap
+          fi
+          probe() { /usr/bin/bwrap --unshare-all --die-with-parent --ro-bind / / true; }
+          if ! probe; then
+            # Ubuntu 24.04 restricts unprivileged user namespaces through
+            # AppArmor; the sysctl stays enabled. Prefer the distribution's
+            # bwrap profile, which strips capabilities from bwrap's children.
+            official=/usr/share/apparmor/extra-profiles/bwrap-userns-restrict
+            if [ -f "$official" ]; then
+              sudo install -m 0644 "$official" /etc/apparmor.d/bwrap-userns-restrict
+              sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+            else
+              # Fallback for this ephemeral, read-only-token runner: userns for
+              # /usr/bin/bwrap only. Programs it starts are not confined.
+              printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' \
+                'profile adam-ci-bwrap /usr/bin/bwrap flags=(unconfined) {' '  userns,' '}' |
+                sudo tee /etc/apparmor.d/adam-ci-bwrap >/dev/null
+              sudo apparmor_parser -r /etc/apparmor.d/adam-ci-bwrap
+            fi
+            probe
           fi
           go -C cmd/adam-ai mod download
           go -C cmd/adam-ai mod verify

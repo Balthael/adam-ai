@@ -17,10 +17,7 @@ import (
 // The traced process is the built product, not the Go toolchain. Build and
 // trace output stay outside the fixture so they cannot mask product writes.
 func TestPassiveExecutable(t *testing.T) {
-	root, err := filepath.Abs("../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := repoRoot(t)
 	scratch := t.TempDir()
 	binary := filepath.Join(scratch, "adam-ai")
 	goTool := func(args ...string) string {
@@ -54,6 +51,10 @@ func TestPassiveExecutable(t *testing.T) {
 		"cmd/adam-ai/routing": true, "internal/planner": true,
 		// The private document helper is an explicit pipe-only entrypoint.
 		"cmd/adam-ai/projectdocs": true, "cmd/adam-ai/projectpaths": true,
+		// Comment-preserving JSONC merge for the approval-bound user MCP
+		// registration (linked since v0.1.1). versions holds pinned constants
+		// only and is reached solely through filemerge.
+		"internal/components/filemerge": true, "internal/versions": true,
 	}
 	visualDeps, err := os.ReadFile("charm_linux_deps.txt")
 	if err != nil {
@@ -123,7 +124,7 @@ func TestPassiveExecutable(t *testing.T) {
 		{nil, "No se encontró", 0, true},
 		{[]string{"preview"}, "encontrado en PATH", 0, true},
 		{nil, "encontrado en PATH", 0, true},
-		{[]string{"--version"}, "Adam-AI dev", 0, false},
+		{[]string{"--version"}, releaseVersion(t, root), 0, false},
 		{[]string{"--help"}, "adam-ai [preview]", 0, false},
 		{[]string{"install"}, "no admitidos", 2, false},
 	} {
@@ -160,6 +161,29 @@ func TestPassiveExecutable(t *testing.T) {
 	if after := snapshot(t, home); !reflect.DeepEqual(before, after) {
 		t.Fatal("terminal sessions changed the existing home")
 	}
+}
+
+func repoRoot(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// releaseVersion is the exact report of the executable install.sh pins.
+func releaseVersion(t *testing.T, root string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(root, "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^version=(v[0-9]+\.[0-9]+\.[0-9]+-preview(\.[0-9]+)?)$`).FindSubmatch(b)
+	if m == nil {
+		t.Fatal("install.sh does not pin an Adam-AI preview version")
+	}
+	return "Adam-AI " + string(m[1]) + "\n"
 }
 
 func snapshot(t *testing.T, root string) map[string]string {

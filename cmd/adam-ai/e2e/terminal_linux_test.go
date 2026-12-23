@@ -28,7 +28,7 @@ func testTerminal(t *testing.T, tracer, binary, home, path string) {
 		{"wide", "", "q quit", 90, 28, true},
 		{"compact", "", "j/k Enter b q", 32, 12, false},
 		{"explicit preview", "preview", "Core previsto", 80, 24, true},
-		{"explicit version", "--version", "Adam-AI dev", 80, 24, false},
+		{"explicit version", "--version", strings.TrimSuffix(releaseVersion(t, repoRoot(t)), "\n") + "\r\n", 80, 24, false},
 		{"explicit help", "--help", "adam-ai --help", 80, 24, false},
 		{"unknown", "install", "argumentos no admitidos", 80, 24, false},
 	} {
