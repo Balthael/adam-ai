@@ -164,6 +164,7 @@ func (s Site) coreSites(cfg CoreConfig) ([]Site, error) {
 			selected.resource.documentProposal = s.project && id == core.OrchestratorID
 			if s.production() && id == core.OrchestratorID {
 				selected.resource.contextualSkills = true
+				selected.resource.mcpTools = true
 				selected.resource.workDrafts = selected.resource.documentProposal
 				selected.resource.description = reviewDescription
 				selected.resource.agent.Objective = reviewObjective

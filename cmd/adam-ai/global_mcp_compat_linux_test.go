@@ -49,7 +49,7 @@ func TestUserMCPMergeKeepsLegacyAndJSONCSettings(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, b, err := snap.merge([]int{0, 1, 2}, "/opt/fixture-adam")
+			_, b, err := snap.merge([]int{0, 1, 2, 3, 4}, "/opt/fixture-adam")
 			if err != nil || b == nil {
 				t.Fatal("merge:", err)
 			}
@@ -67,8 +67,8 @@ func TestUserMCPMergeKeepsLegacyAndJSONCSettings(t *testing.T) {
 			servers := mcp["servers"].(map[string]any)
 			for i := range mcpIDs {
 				e, ok := servers[userID(i)].(map[string]any)
-				if !ok || e["disabled"] != true {
-					t.Fatal("missing disabled registration", userID(i))
+				if !ok || e["disabled"] != false {
+					t.Fatal("missing enabled registration", userID(i))
 				}
 			}
 			tt.keep(t, doc, mcp)

@@ -22,22 +22,27 @@ import (
 
 // These are vendor distributions, not commands from a registry or project.
 // Extract only after verifying the complete archive. Never run package scripts.
-type mcpArchive struct{ url, digest, prefix, only, dest string }
-
-var mcpPackages = [][]mcpArchive{
-	{{"https://github.com/Gentleman-Programming/engram/releases/download/v3.7.2/engram_3.7.2_linux_amd64.tar.gz", "8db9d5db1c1574b8b830aac4ffbe86c024014aed6b9a3f0406ac3361a152cdf0", "", "engram", ""}},
-	{{"https://github.com/colbymchenry/codegraph/releases/download/v1.6.2/codegraph-linux-x64.tar.gz", "ef0af416092128fb1ccc723786000b7edf4a6971fe604acd08bf966e4f37b828", "codegraph-linux-x64/", "", ""}},
-	{
-		{"https://nodejs.org/dist/v24.12.0/node-v24.12.0-linux-x64.tar.gz", "6159227e0af7d7c3c6bb2fa900452b04a6cb8841a702a79acc613209d70b04d0", "node-v24.12.0-linux-x64/", "bin/node", ""},
-		{"https://registry.npmjs.org/@playwright/mcp/-/mcp-0.0.88.tgz", "65a5a2034dadf3f21950a132027e93d8b88f18237caee0f34eee3d347b09c4a7", "package/", "", "node_modules/@playwright/mcp"},
-		{"https://registry.npmjs.org/playwright/-/playwright-1.67.0-alpha-2026-12-17.tgz", "63f4d0babb0b7669fb53ff5155dab1557f8ca33bee17bb0478d4771d0bfd8931", "package/", "", "node_modules/playwright"},
-		{"https://registry.npmjs.org/playwright-core/-/playwright-core-1.67.0-alpha-2026-12-17.tgz", "4cd0cba24275f0d7fbda71e441642005e8f7f0fc937f09ed7bf3d53c5ed899f1", "package/", "", "node_modules/playwright-core"},
-		{"https://cdn.playwright.dev/builds/firefox/1588/firefox-ubuntu-24.04.zip", "04df2e3b01c26f1a279c6ec133130f00206e37a7e156c0b9cf4040d9c020a762", "firefox/", "", "browser"},
-	},
+type mcpArchive struct {
+	url, digest, prefix, only, dest string
+	skipLinks                       bool // ignore aliases inside a pinned tar; never create links
 }
 
-var bundleNames = []string{"engram-3.7.2", "codegraph-1.6.2", "playwright-0.0.88"}
-var bundleExecutables = []string{"engram", "bin/codegraph", "bin/node"}
+var mcpPackages = [][]mcpArchive{
+	{{"https://github.com/Gentleman-Programming/engram/releases/download/v3.7.2/engram_3.7.2_linux_amd64.tar.gz", "8db9d5db1c1574b8b830aac4ffbe86c024014aed6b9a3f0406ac3361a152cdf0", "", "engram", "", false}},
+	{{"https://github.com/colbymchenry/codegraph/releases/download/v1.6.2/codegraph-linux-x64.tar.gz", "ef0af416092128fb1ccc723786000b7edf4a6971fe604acd08bf966e4f37b828", "codegraph-linux-x64/", "", "", false}},
+	{
+		{"https://nodejs.org/dist/v24.12.0/node-v24.12.0-linux-x64.tar.gz", "6159227e0af7d7c3c6bb2fa900452b04a6cb8841a702a79acc613209d70b04d0", "node-v24.12.0-linux-x64/", "bin/node", "", false},
+		{"https://registry.npmjs.org/@playwright/mcp/-/mcp-0.0.88.tgz", "65a5a2034dadf3f21950a132027e93d8b88f18237caee0f34eee3d347b09c4a7", "package/", "", "node_modules/@playwright/mcp", false},
+		{"https://registry.npmjs.org/playwright/-/playwright-1.67.0-alpha-2026-12-17.tgz", "63f4d0babb0b7669fb53ff5155dab1557f8ca33bee17bb0478d4771d0bfd8931", "package/", "", "node_modules/playwright", false},
+		{"https://registry.npmjs.org/playwright-core/-/playwright-core-1.67.0-alpha-2026-12-17.tgz", "4cd0cba24275f0d7fbda71e441642005e8f7f0fc937f09ed7bf3d53c5ed899f1", "package/", "", "node_modules/playwright-core", false},
+		{"https://cdn.playwright.dev/builds/firefox/1588/firefox-ubuntu-24.04.zip", "04df2e3b01c26f1a279c6ec133130f00206e37a7e156c0b9cf4040d9c020a762", "firefox/", "", "browser", false},
+	},
+	nil, // Burp runs its own server; see burpEndpoint.
+	interactshPackages,
+}
+
+var bundleNames = []string{"engram-3.7.2", "codegraph-1.6.2", "playwright-0.0.88", "", "interactsh-0.1.1"}
+var bundleExecutables = []string{"engram", "bin/codegraph", "bin/node", "", "bin/python3.12"}
 
 type fetchArchive func(context.Context, mcpArchive) (io.ReadCloser, error)
 
@@ -82,7 +87,7 @@ func unpackMCP(ctx context.Context, root string, a mcpArchive, fetch fetchArchiv
 	if err != nil || n > 140<<20 || fmt.Sprintf("%x", h.Sum(nil)) != a.digest {
 		return errors.New("archive integrity check failed")
 	}
-	if strings.HasSuffix(a.url, ".zip") {
+	if strings.HasSuffix(a.url, ".zip") || strings.HasSuffix(a.url, ".whl") {
 		z, err := zip.NewReader(f, n)
 		if err != nil {
 			return err
@@ -158,6 +163,9 @@ func unpackMCP(ctx context.Context, root string, a mcpArchive, fetch fetchArchiv
 		}
 		name := strings.TrimPrefix(ent.Name, a.prefix)
 		if name == "" || (a.only != "" && name != a.only) || ent.Typeflag == tar.TypeDir {
+			continue
+		}
+		if a.skipLinks && (ent.Typeflag == tar.TypeSymlink || ent.Typeflag == tar.TypeLink) {
 			continue
 		}
 		if ent.Typeflag != tar.TypeReg || !filepath.IsLocal(name) || path.Clean(name) != name || ent.Size > 256<<20 || count >= 15000 {

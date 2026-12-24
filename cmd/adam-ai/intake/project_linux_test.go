@@ -225,9 +225,9 @@ func TestProjectDocumentAdapterInCore(t *testing.T) {
 	for _, id := range []string{"adam-engagement-intake", "adam-scope-handling", "adam-evidence-handling", "adam-hypothesis-handling", "adam-finding-review", "adam-http-transport-review", "adam-cookie-attribute-review"} {
 		permissions += `,{"action":"skill","resource":"` + id + `","effect":"allow"}`
 	}
-	permissions += "]\n"
+	permissions += `,{"action":"adam_user_engram_*","resource":"*","effect":"ask"},{"action":"adam_user_codegraph_*","resource":"*","effect":"ask"},{"action":"adam_user_playwright_*","resource":"*","effect":"ask"},{"action":"adam_user_burp_*","resource":"*","effect":"ask"},{"action":"adam_user_interactsh_*","resource":"*","effect":"ask"},{"action":"adam_engram_*","resource":"*","effect":"ask"},{"action":"adam_codegraph_*","resource":"*","effect":"ask"},{"action":"adam_playwright_*","resource":"*","effect":"ask"}` + "]\n"
 	if !strings.Contains(body, permissions) {
-		t.Fatal("expected deny-all followed only by the inert proposal, the adam-work ask rules and exact Core skill IDs")
+		t.Fatal("expected deny-all followed only by the inert proposal, the adam-work ask rules, exact Core skill IDs and the MCP ask rules")
 	}
 	if err := s.ApplyCore(projectPlan(t, s, intake.CoreConfig{}, true), true); err != nil {
 		t.Fatal(err)

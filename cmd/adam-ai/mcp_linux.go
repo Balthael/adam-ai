@@ -26,9 +26,31 @@ type localMCP struct {
 	Command  []string `json:"command"`
 	Disabled bool     `json:"disabled"`
 	CodeMode bool     `json:"codemode"`
+	// Milliseconds, only where the host default is too short.
+	Timeout map[string]int `json:"timeout,omitempty"`
 }
 
-var mcpIDs = []string{"engram", "codegraph", "playwright"}
+// The first three also exist per project. Burp and Interactsh are registered
+// once per user.
+var mcpIDs = []string{"engram", "codegraph", "playwright", "burp", "interactsh"}
+
+const (
+	projectMCPs   = 3
+	burpMCP       = 3
+	interactshMCP = 4
+
+	// burpEndpoint is the default Streamable HTTP address of PortSwigger's
+	// MCP extension. Adam never starts Burp or loads the extension.
+	burpEndpoint = "http://127.0.0.1:9876/mcp"
+)
+
+type remoteMCP struct {
+	Type     string `json:"type"`
+	URL      string `json:"url"`
+	OAuth    bool   `json:"oauth"`
+	Disabled bool   `json:"disabled"`
+	CodeMode bool   `json:"codemode"`
+}
 
 func serverID(i int, key string) string { return "adam_" + mcpIDs[i] + "_" + key[:12] }
 
@@ -56,7 +78,7 @@ func isolatedMCP(i int, source, packages, base, key string) localMCP {
 			"--ro-bind-try", "/etc/fonts", "/etc/fonts", "--chdir", "/work", "/tool/bin/node", "/tool/node_modules/@playwright/mcp/cli.js",
 			"--browser", "firefox", "--headless", "--isolated", "--executable-path", "/tool/browser/firefox")
 	}
-	return localMCP{Type: "local", Command: cmd, Disabled: true}
+	return localMCP{Type: "local", Command: cmd}
 }
 
 // Detect the official BApp entry point, not a running listener or burpsuite
@@ -263,9 +285,9 @@ func inspectMCPWith(dir, home, state string, fetch fetchArchive) (*mcpPanel, err
 		label := "Not installed in this project's tool store"
 		switch {
 		case i == 3:
-			label = burpInventory(home)
+			label = "Registered once per user, in the global plan"
 		case i == 4:
-			label = "Pending integration: no verified vendor MCP"
+			label = "Registered once per user, in the global plan"
 		case settingsErr == nil && configured[serverID(i, key)] != nil:
 			label = "Configured; connection not checked"
 			if off, _ := configured[serverID(i, key)]["disabled"].(bool); off {
@@ -280,7 +302,7 @@ func inspectMCPWith(dir, home, state string, fetch fetchArchive) (*mcpPanel, err
 		p.rows = append(p.rows, mcpRow{true, label})
 	}
 	p.check = func(ctx context.Context) []string {
-		return checkMCPStatus(ctx, home, state, dir, func(i int) string { return serverID(i, key) })
+		return checkMCPStatus(ctx, home, state, dir, projectMCPs, func(i int) string { return serverID(i, key) })
 	}
 	p.apply = func(ctx context.Context) []string {
 		out := []string{"Project integration result"}
@@ -395,16 +417,16 @@ func inspectMCPWith(dir, home, state string, fetch fetchArchive) (*mcpPanel, err
 		if len(servers) == 0 {
 			return out
 		}
-		// Connecting a server later is not authorization for an agent to
-		// call its tools. Scope denies to these project-specific names.
-		var policies []map[string]string
-		for i := range 3 {
+		// Connecting is not authorization to call tools. Deny these exact
+		// server names for every agent; Adam's definition asks per call.
+		var permissions []map[string]string
+		for i := range projectMCPs {
 			name := serverID(i, key)
 			if _, ok := servers[name]; ok {
-				policies = append(policies, map[string]string{"action": "tool.use", "resource": name + "*:*", "effect": "deny"})
+				permissions = append(permissions, mcpDeny(name))
 			}
 		}
-		raw, err := json.Marshal(map[string]any{"mcp": map[string]any{"servers": servers}, "policies": policies})
+		raw, err := json.Marshal(map[string]any{"mcp": map[string]any{"servers": servers}, "permissions": permissions})
 		if err == nil {
 			raw, err = filemerge.MergeOpenCodeJSONCObjects([]byte("{}"), raw)
 		}
@@ -415,12 +437,12 @@ func inspectMCPWith(dir, home, state string, fetch fetchArchive) (*mcpPanel, err
 		if err != nil {
 			return append(out, "Installed dependencies retained; not configured: "+err.Error())
 		}
-		return append(out, "Configured / Disabled: "+where, "No server connected or tool permission granted. V reads host status separately.")
+		return append(out, "Registered and enabled: "+where, "OpenCode connects them when it starts. Only Adam may call their tools, and each call asks you.")
 	}
 	return p, nil
 }
 
-func checkMCPStatus(ctx context.Context, home, state, dir string, id func(int) string) []string {
+func checkMCPStatus(ctx context.Context, home, state, dir string, count int, id func(int) string) []string {
 	out := []string{"OpenCode status  /  " + dir}
 	if err := projectpaths.ReviewWorkspace(dir, home, os.Getenv("XDG_DATA_HOME"), state, nil); err != nil {
 		out = append(out, "Workspace not ready for Adam MCP: "+err.Error(), "From that directory run adam-ai --check-mcp-workspace.")
@@ -437,7 +459,7 @@ func checkMCPStatus(ctx context.Context, home, state, dir string, id func(int) s
 			reported[name] = labels[status]
 		}
 	}
-	for i := range 3 {
+	for i := range count {
 		status := "Not reported by host"
 		if label, ok := reported[id(i)]; ok {
 			status = label

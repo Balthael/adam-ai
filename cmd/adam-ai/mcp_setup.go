@@ -40,7 +40,7 @@ func (f *setupFlow) hasUserMCP() bool {
 func (f *setupFlow) mcpList() {
 	p := f.mcp
 	f.show("mcp-list", "Project MCP integrations", "Project: "+p.directory,
-		"Selection is not a connection or permission. Space toggles the focused item.")
+		"Selected servers connect when OpenCode starts. Space toggles the focused item.")
 	if p.global {
 		f.lines[0] = "User MCP integrations"
 		f.lines[1] = "User: " + p.directory
@@ -97,12 +97,14 @@ func (f *setupFlow) mcpKey(key string) bool {
 			f.show("mcp-plan", "Review project MCP plan", "Project: "+p.directory, "Selected: "+strings.Join(names, ", "),
 				"Download selected pinned vendor packages into private project storage. No sudo or package scripts.",
 				"CodeGraph indexes this project in isolation. Playwright has no external network or project files.",
-				"Add disabled native OpenCode entries; never replace existing settings. No connection or tool grant.",
-				"Burp: inspect only. Interactsh: pending. Missing dependencies do not block other items.")
+				"Register enabled native OpenCode entries; never replace edited settings.",
+				"Every agent is denied their tools except Adam, which asks you per call. Missing dependencies do not block other items.")
 			if p.global {
 				f.lines[0] = "Review user MCP plan"
 				f.lines[1] = "User: " + p.directory
 				f.lines[3] = "Download selected pinned packages once per user. Keep working data private per project."
+				f.lines = append(f.lines, "Interactsh: community server with internet access and public oast.* hosts unless you set INTERACTSH_SERVER.",
+					"Burp: registers "+burpEndpoint+"; install the extension inside Burp.")
 			}
 			return true
 		default:

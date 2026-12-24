@@ -190,32 +190,47 @@ func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan
 		if lookupErr != nil {
 			return part, lookupErr
 		}
+		type drafts int
+		const (
+			noDrafts drafts = iota
+			drafts016
+			currentDrafts
+		)
+		// No released generation listed here has the MCP rules.
 		type generation struct {
 			proposal, contextual bool
 			body                 string
 			skills               []string
-			review               bool // v0.1.4/v0.1.5 review description and objective
-			drafts016            bool // v0.1.6-preview adam-work wording
+			review               bool // review description and objective, from v0.1.4
+			drafts               drafts
 		}
+		allSkills, baseSkills := s.resource.agent.Skills, projectSkillIDs[:]
 		description, objective := legacy.resource.description, legacy.resource.agent.Objective
-		previous := []generation{{false, true, previousUserIntro + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions, s.resource.agent.Skills, false, false}}
+		previous := []generation{
+			// v0.1.4 to v0.1.6-preview.1 share the current user body.
+			{contextual: true, body: s.resource.body, skills: allSkills, review: true},
+			{contextual: true, body: previousUserIntro + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions, skills: allSkills},
+		}
 		if s.project {
-			// v0.1.6-preview: the current body with its adam-work wording; then
-			// v0.1.4/v0.1.5: the current body without adam-work drafts.
-			previous = []generation{{true, true, s.resource.body, s.resource.agent.Skills, true, true},
-				{true, true, s.resource.body, s.resource.agent.Skills, true, false},
-				{true, true, previousProjectIntro + "\n" + projectInstructions + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions, s.resource.agent.Skills, false, false},
-				{true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview + "\n" + httpRetestInstructions, s.resource.agent.Skills, false, false},
-				{true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview, s.resource.agent.Skills, false, false},
-				{true, true, orchestratorBody + "\n" + projectInstructions, projectSkillIDs[:], false, false},
-				{true, false, orchestratorBody + "\n" + previousProjectInstructions, projectSkillIDs[:], false, false},
-				{true, false, orchestratorBody, projectSkillIDs[:], false, false}, {false, false, orchestratorBody, projectSkillIDs[:], false, false}}
+			previous = []generation{
+				// v0.1.6-preview.1, v0.1.6-preview, then v0.1.4 and v0.1.5.
+				{proposal: true, contextual: true, body: s.resource.body, skills: allSkills, review: true, drafts: currentDrafts},
+				{proposal: true, contextual: true, body: s.resource.body, skills: allSkills, review: true, drafts: drafts016},
+				{proposal: true, contextual: true, body: s.resource.body, skills: allSkills, review: true},
+				{proposal: true, contextual: true, body: previousProjectIntro + "\n" + projectInstructions + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions, skills: allSkills},
+				{proposal: true, contextual: true, body: orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview + "\n" + httpRetestInstructions, skills: allSkills},
+				{proposal: true, contextual: true, body: orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview, skills: allSkills},
+				{proposal: true, contextual: true, body: orchestratorBody + "\n" + projectInstructions, skills: baseSkills},
+				{proposal: true, body: orchestratorBody + "\n" + previousProjectInstructions, skills: baseSkills},
+				{proposal: true, body: orchestratorBody, skills: baseSkills},
+				{body: orchestratorBody, skills: baseSkills},
+			}
 		}
 		for _, prior := range previous {
 			legacy.resource.agent.Skills = prior.skills
 			legacy.resource.contextualSkills = prior.contextual
 			legacy.resource.documentProposal, legacy.resource.body = prior.proposal, prior.body
-			legacy.resource.workDrafts, legacy.resource.workDraftsV016 = prior.drafts016, prior.drafts016
+			legacy.resource.workDrafts, legacy.resource.workDraftsV016 = prior.drafts != noDrafts, prior.drafts == drafts016
 			legacy.resource.description, legacy.resource.agent.Objective = description, objective
 			if prior.review {
 				legacy.resource.description, legacy.resource.agent.Objective = reviewDescription, reviewObjective

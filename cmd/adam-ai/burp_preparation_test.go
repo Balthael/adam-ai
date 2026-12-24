@@ -40,7 +40,7 @@ func TestOptionalBurpPreparation(t *testing.T) {
 				home := slices.Clone(m.setup.lines)
 				m.input("i")
 				text := strings.Join(m.setup.lines, "\n")
-				for _, want := range []string{"Pending", "Installation:", "Activation:", "OpenCode:", "Agent permissions:", "HttpOnly", "HSTS"} {
+				for _, want := range []string{burpEndpoint, "BApp Store", "check Enabled", "Each call asks you", "Burp asks again", "HttpOnly", "HSTS"} {
 					if !strings.Contains(text, want) {
 						t.Errorf("missing %q", want)
 					}

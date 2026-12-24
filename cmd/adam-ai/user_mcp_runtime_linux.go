@@ -24,7 +24,7 @@ func privateMkdir(parent *os.File, name string) error {
 // This path cannot provision packages or change host configuration.
 func runUserMCP(id string, stderr io.Writer) int {
 	i := slices.Index(mcpIDs, id)
-	if i < 0 {
+	if i < 0 || i == burpMCP { // Burp is a remote registration, not a process.
 		fmt.Fprintln(stderr, "Unknown user MCP integration.")
 		return 2
 	}
@@ -47,6 +47,9 @@ func runUserMCP(id string, stderr io.Writer) int {
 }
 
 func startUserMCP(i int, source, home, data, state string, launch func(string, []string, []string) error) error {
+	if i == interactshMCP {
+		return startInteractsh(home, data, launch)
+	}
 	r, e := projectpaths.Open(source, home, data, state)
 	if e != nil {
 		return e
@@ -117,4 +120,27 @@ func startUserMCP(i int, source, home, data, state string, launch func(string, [
 		return e
 	}
 	return launch(entry.Command[0], entry.Command, []string{})
+}
+
+// startInteractsh needs only its verified package: no project is opened,
+// indexed or mounted.
+func startInteractsh(home, data string, launch func(string, []string, []string) error) error {
+	packages, e := projectpaths.UserMCP(home, data, true)
+	if e != nil {
+		return e
+	}
+	defer packages.Close()
+	fd, e := packages.Open(nil)
+	if e != nil {
+		return e
+	}
+	defer fd.Close()
+	if !installedBundle(fmt.Sprintf("/proc/self/fd/%d", fd.Fd()), interactshMCP) {
+		return errors.New("missing verified user package; review the global installation plan")
+	}
+	if e := packages.Check(); e != nil {
+		return e
+	}
+	command := interactshCommand(filepath.Join(packages.Path(), bundleNames[interactshMCP]))
+	return launch(command[0], command, interactshEnvironment())
 }

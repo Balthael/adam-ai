@@ -33,7 +33,7 @@ func TestGlobalMCPDefaultPlan(t *testing.T) {
 		t.Fatal(f.screen, f.lines)
 	}
 	report := strings.Join(f.lines, "\n")
-	for _, want := range []string{"Engram", "CodeGraph", "Playwright", "Burp", "Interactsh", "disabled"} {
+	for _, want := range []string{"Engram", "CodeGraph", "Playwright", "Burp", "Interactsh", "register them enabled", "Other agents are denied"} {
 		if !strings.Contains(report, want) {
 			t.Fatalf("global plan missing %s:\n%s", want, report)
 		}
@@ -75,6 +75,9 @@ func globalMCPFixture(t *testing.T, root, exe string) (string, string, *mcpPanel
 		}
 	}
 	for i, name := range bundleNames {
+		if i == burpMCP {
+			continue
+		}
 		pkg := filepath.Join(data, "adam-ai", "mcp-tools", name)
 		bin := filepath.Join(pkg, bundleExecutables[i])
 		if err := os.MkdirAll(filepath.Dir(bin), 0700); err != nil {
@@ -140,23 +143,29 @@ func TestUserMCPSettingsPreserveProfile(t *testing.T) {
 		}
 	}
 	var doc struct {
-		MCP      struct{ Servers map[string]localMCP }
-		Policies []map[string]string
+		MCP                   struct{ Servers map[string]json.RawMessage }
+		Policies, Permissions []map[string]string
 	}
 	if err := json.Unmarshal(bytes.Replace(raw, []byte("// retain user settings"), nil, 1), &doc); err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.MCP.Servers) != 4 || len(doc.Policies) != 4 {
+	if len(doc.MCP.Servers) != 6 || len(doc.Policies) != 1 || len(doc.Permissions) != 5 {
 		t.Fatal("unexpected registration/policy count", out)
 	}
 	for i, id := range mcpIDs {
-		e := doc.MCP.Servers[userID(i)]
-		if !e.Disabled || e.CodeMode || !slices.Equal(e.Command, []string{exe, "--user-mcp", id}) {
-			t.Fatal(e)
+		want := `{"codemode":false,"command":["` + exe + `","--user-mcp","` + id + `"],"disabled":false,"type":"local"}`
+		if id == "codegraph" {
+			want = strings.Replace(want, `,"type"`, `,"timeout":{"startup":120000},"type"`, 1)
 		}
-		rule := doc.Policies[i+1]
-		if rule["action"] != "tool.use" || rule["effect"] != "deny" || rule["resource"] != userID(i)+"_*:*" {
-			t.Fatal(rule)
+		if i == burpMCP {
+			want = `{"codemode":false,"disabled":false,"oauth":false,"type":"remote","url":"http://127.0.0.1:9876/mcp"}`
+		}
+		var got bytes.Buffer
+		if err := json.Compact(&got, doc.MCP.Servers[userID(i)]); err != nil || got.String() != want {
+			t.Fatalf("registration %s: %s %v", id, &got, err)
+		}
+		if !maps.Equal(doc.Permissions[i], map[string]string{"action": userID(i) + "_*", "resource": "*", "effect": "deny"}) {
+			t.Fatal(doc.Permissions[i])
 		}
 	}
 	globalPanelForTest(t, home, exe).apply(t.Context())
@@ -288,7 +297,7 @@ func testApprovedGlobalInstall(t *testing.T, root, exe string) {
 		t.Fatal(f.screen, f.lines)
 	}
 	out := strings.Join(p.work(t.Context()), "\n")
-	if !strings.Contains(out, "New user registrations are disabled") {
+	if !strings.Contains(out, "New registrations are enabled") {
 		t.Fatal(out)
 	}
 	got, e := a.read()

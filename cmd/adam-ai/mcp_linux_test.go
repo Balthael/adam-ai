@@ -104,6 +104,9 @@ func TestMCPRealProject(t *testing.T) {
 	flat := []string{"engram.tgz", "codegraph.tgz", "node.tgz", "pw-mcp.tgz", "pw.tgz", "pw-core.tgz", "firefox.zip"}
 	for _, pkg := range mcpPackages {
 		for _, a := range pkg {
+			if len(flat) == 0 {
+				break // Interactsh is a user registration, not a project one.
+			}
 			files[a.digest] = flat[0]
 			flat = flat[1:]
 		}
@@ -122,15 +125,15 @@ func TestMCPRealProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cfg struct {
-		MCP      struct{ Servers map[string]localMCP }
-		Policies []map[string]string
+		MCP         struct{ Servers map[string]localMCP }
+		Permissions []map[string]string
 	}
-	if err := json.Unmarshal(content, &cfg); err != nil || len(cfg.MCP.Servers) != 3 || len(cfg.Policies) != 3 {
+	if err := json.Unmarshal(content, &cfg); err != nil || len(cfg.MCP.Servers) != 3 || len(cfg.Permissions) != 3 {
 		t.Fatalf("expected three configured and denied entries: %v %v", res, err)
 	}
 	for k, e := range cfg.MCP.Servers {
-		if !e.Disabled || e.CodeMode {
-			t.Fatalf("not disabled: %s", k)
+		if e.Disabled || e.CodeMode {
+			t.Fatalf("not enabled: %s", k)
 		}
 	}
 	second := filepath.Join(base, "second")
@@ -174,7 +177,7 @@ func TestMCPProjectSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.rows) != 5 || !m.rows[4].selected || !strings.Contains(m.rows[4].state, "Pending") {
+	if len(m.rows) != 5 || !m.rows[4].selected || !strings.Contains(m.rows[4].state, "once per user") {
 		t.Fatalf("inventory: %+v", m.rows)
 	}
 	for _, r := range m.rows {
@@ -208,11 +211,11 @@ func mcpFixtureRoot(t *testing.T) string {
 	return base
 }
 
-func TestMCPNativeEntriesAreDisabledAndIsolated(t *testing.T) {
+func TestMCPNativeEntriesAreEnabledAndIsolated(t *testing.T) {
 	for i := range 3 {
 		e := nativeMCP(i, "/source", "/private", "project-key")
 		args := e.Command
-		if !e.Disabled || e.Type != "local" || len(args) < 2 || args[0] != "/usr/bin/bwrap" || !slices.Contains(args, "--unshare-all") || !slices.Contains(args, "--clearenv") {
+		if e.Disabled || e.Type != "local" || len(args) < 2 || args[0] != "/usr/bin/bwrap" || !slices.Contains(args, "--unshare-all") || !slices.Contains(args, "--clearenv") {
 			t.Fatalf("unsafe entry %d: %+v", i, e)
 		}
 		if (i == 1) != slices.Contains(args, "/source") {

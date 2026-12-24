@@ -293,12 +293,26 @@ per-request permission screens remain in the private acceptance launchers.
 
 ## User MCP integrations (default)
 
-The global plan lists Engram, CodeGraph and Playwright; **T** changes the selection. Approving installs the selected distributions once and registers disabled local servers in the user's OpenCode settings. Existing Core definitions do not need reinstalling. When explicitly connected, `adam-ai --user-mcp <id>` uses OpenCode's active working directory for the existing project sandbox. It does not implement an MCP server, download tools at runtime, or enable an agent permission. Burp is inventory-only and Interactsh remains pending.
+The global plan installs and registers five servers; **T** changes the selection. They are enabled: OpenCode connects them when it starts.
+
+| Server | What Adam installs | What you still do |
+|---|---|---|
+| `adam_user_engram` | Pinned binary, one private store per project | Nothing |
+| `adam_user_codegraph` | Pinned bundle; indexes each project you open in private storage | Nothing |
+| `adam_user_playwright` | Pinned Node, MCP package and Firefox, without network access | Nothing |
+| `adam_user_burp` | Only the registration of `http://127.0.0.1:9876/mcp` | Install PortSwigger's extension inside Burp |
+| `adam_user_interactsh` | Pinned CPython 3.12 and `rek7/interactsh-mcp` 0.1.1, a community server | Nothing, or set your own server |
+
+**Who can use them.** Only `adam-orchestrator`, unless a project's own settings undo it. A global `permissions` rule denies each server's tools, and a small plugin, `plugins/adam-mcp-guard.ts`, withholds them from any other agent even if a project or an agent allows them. This guards against broad permissions, not against a hostile repository: its `opencode.json` can turn the plugin off, redefine a server or stop Adam from asking. Review the OpenCode settings of a repository you do not trust before opening it. If that plugin cannot be installed, no server is registered. Adam's definition asks you before a call. Choose **Allow once**: **Allow always** saves an approval and later calls of that tool no longer ask.
+
+**Burp.** Works in Community and Professional. In Burp, open **Extensions → BApp Store → MCP Server → Install**, then check **Enabled** in the **MCP** tab. Open Burp before OpenCode, or reconnect `adam_user_burp` from `/mcps`; with Burp closed it shows as failed and the others keep working. Burp asks again before it sends requests or reads history: keep that on. If you change the port, edit the registered URL. The built-in Burp MCP (Professional) needs a token per agent and Adam does not configure it.
+
+**Interactsh.** ProjectDiscovery publishes no MCP server. This one runs sandboxed without your project, profile or HOME, but it has internet access and can reach services on your loopback address and abstract Unix sockets. Callbacks go through a random public `oast.*` server, whose operator can see them. To use yours, export `INTERACTSH_SERVER` and `INTERACTSH_TOKEN` before starting OpenCode. The server accepts another hostname as a call argument and would send it the same token: check the `server` value before approving `create_session`.
+
+**Updating.** An unedited registration from v0.1.3 to v0.1.6-preview.1 is enabled and its hard policy replaced. An edited registration, or one you disable later, is preserved. Update Core too: the new definition gives Adam the rules. Engram, CodeGraph and Playwright use the active project and refuse one with unsafe directory permissions; run `adam-ai --check-mcp-workspace` there.
 
 ## Project MCP integrations
 
-From the project directory, open **Configure ecosystem → T Project MCP integrations**. All five items are initially selected. **Space** toggles an item, **Enter** reviews the plan, and **Y** installs the selected components. Unchecking an item does not uninstall it. This screen is separate from global Core, model preferences and skills.
+From the project directory, open **Configure ecosystem → T Project MCP integrations** for a separate installation of Engram, CodeGraph and Playwright inside this project's private storage. The user installation already covers every project, so most people do not need it. **Space** toggles an item, **Enter** reviews the plan, and **Y** installs. New registrations are enabled, denied to other agents by the project settings and asked for by Adam. The guard plugin covers them only if the user installation is present. Existing project settings files are never rewritten, so a registration made by an earlier version stays disabled until you change it.
 
-Adam verifies pinned public archives before extraction and does not run package scripts. **V** requests project status from an already running local OpenCode service; it does not start one. Native `mcp.servers` entries use `disabled: true` and scoped tool-deny policies. Connecting a server does not grant permission to call its tools.
-
-See the [release notes](../../docs/releases/v0.1.3-preview.md) for integration states, dependencies and limitations.
+Adam verifies pinned public archives before extraction and does not run package scripts. **V** requests status from an already running local OpenCode service; it does not start one.

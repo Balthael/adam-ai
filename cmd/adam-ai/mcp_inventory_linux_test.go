@@ -75,7 +75,7 @@ func TestMCPInventoryHostAliasStates(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(service, "service.json"), reg, 0600); err != nil {
 		t.Fatal(err)
 	}
-	view := strings.Join(checkMCPStatus(t.Context(), home, "", ws, userID), "\n")
+	view := strings.Join(checkMCPStatus(t.Context(), home, "", ws, projectMCPs, userID), "\n")
 	if !strings.Contains(view, "burp-local: Configured / Disabled") || !strings.Contains(view, "other: Connected") || strings.Contains(view, "masked") {
 		t.Fatal(view)
 	}

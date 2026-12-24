@@ -1,15 +1,24 @@
 # Adaptador OpenCode: conexión, permiso y ejecución
 
-**En OpenCode 2.4.3, Adam puede pedir la lectura de un archivo concreto del proyecto. No puede usar los tres MCP del perfil global de Adam con la política publicada.** No es un problema de instalación. No desconectes los servidores ni quites el veto para corregirlo.
+**En OpenCode 2.4.3, Adam puede usar sus MCP y los demás agentes no, sin broker ni runtime propio.** Los servidores se registran habilitados, una regla global deniega sus herramientas, la definición de Adam las pone en `ask` y un plugin mínimo las retira a cualquier otro agente.
 
-| Registro de usuario | Conexión observada en el laboratorio | Capacidad probada | Resultado para `adam-orchestrator` |
-|---|---|---|---|
-| `adam_user_engram` | Conectado | `mem_search` | Ejecución denegada |
-| `adam_user_codegraph` | Conectado | `codegraph_explore` | Ejecución denegada |
-| `adam_user_playwright` | Conectado | `browser_snapshot` | Ejecución denegada |
+> **Corrección.** La versión de v0.1.5-preview de este documento afirmaba que no había un mecanismo nativo por agente. Era incorrecto. Solo se había probado con una política `tool.use`, que se aplica después de las reglas de cualquier agente y no admite excepciones por agente.
 
-El proyecto puede añadir en `agents.adam-orchestrator.permissions` una regla por capacidad o un `read` por ruta. `ask` solicita una decisión cuando el host la permite. Las [políticas `tool.use`](https://opencode.ai/docs/policies#tools) se evalúan además de esos [permisos](https://opencode.ai/docs/permissions#agents). El perfil generado por `cmd/adam-ai/user_mcp_settings_linux.go` deniega las herramientas de cada uno de estos tres registros. El recurso de una regla MCP identifica la herramienta, no al agente ni al proyecto. No hay una excepción documentada que levante ese veto **solo para Adam en este proyecto**.
+| Mecanismo | Alcance | Uso en Adam |
+|---|---|---|
+| [`policies` `tool.use`](https://opencode.ai/docs/policies#tools) | Deniega a todos los agentes, también a Adam | Se usó de v0.1.3 a v0.1.6-preview.1; se retira al actualizar |
+| [`permissions` globales](https://opencode.ai/docs/permissions#matching) | Se evalúan antes que las reglas de cada agente | `deny` para cada servidor de Adam |
+| Permisos del agente | Se evalúan al final y prevalecen | `ask` por servidor, solo en `adam-orchestrator` |
+| Hook `context` de un [plugin](https://opencode.ai/docs/plugins) | Decide qué herramientas recibe el modelo, después de los permisos | `adam-mcp-guard.ts` las retira a los demás agentes |
 
-**Evidencia previa, no repetida para esta entrega.** Con los tres servidores reales conectados, el modelo de prueba solo recibió `skill` para la definición global. Un `ask` específico hizo visible cada esquema, pero las tres llamadas recibieron `Blocked by configuration policy`. `build`, sin modificar, obtuvo las mismas denegaciones. En cambio, para `read` de `audit_event.py` el cliente de prueba recibió contenido después de `once` y ninguno después de `reject`. Esa sonda (`TestNativeOrchestratorSurface`) verifica el host, no la calidad de un informe.
+**Por qué hace falta el plugin.** Las `permissions` de un proyecto se evalúan después de las globales. Un repositorio clonado con `{"action":"*","resource":"*","effect":"allow"}` levantaba la denegación, y `build` ejecutó una herramienta sin preguntar. Con el plugin no la recibe.
 
-**Decisión de entrega:** los tres registros permanecen intactos; si están conectados, su estado para Adam es **conectado, no disponible**. No se añaden excepciones globales, alias, servidores, proxies ni permisos de otros agentes. El laboratorio de lectura no depende de ninguno de ellos.
+**Comprobado en el host real** con `TestNativeUserMCPSurface`, sobre los archivos que genera Adam, en un perfil nuevo y en uno de v0.1.6: los cinco servidores conectan al arrancar; cada herramienta pide permiso una vez y se ejecuta solo tras aprobarla; rechazarla no la ejecuta. Con un proyecto que lo permite todo, `build`, `plan`, un agente sin reglas y otro que las permite explícitamente no las reciben. Los servidores de esa prueba son simulados y el modelo sigue un guion.
+
+## Qué se acepta a cambio
+
+- **No protege de un repositorio hostil.** Comprobado en el host: el `opencode.json` de un proyecto puede desactivar el plugin (`"plugins":["-adam.mcp-guard"]`) y permitirlo todo, redefinir un servidor con `codemode` o dar `allow` a `adam-orchestrator`, que entonces ejecuta sin preguntar. Quitar solo el plugin no expone nada: sigue la regla global. Revisa los ajustes de OpenCode de un repositorio que no sea de confianza antes de abrirlo.
+- **No es una frontera frente a código local.** Otro plugin, o un proceso de tu usuario, puede cambiar estos archivos o hablar con los servidores directamente. Desactivar `adam-mcp-guard.ts` deja solo la regla global.
+- **`Allow always` guarda la aprobación.** Las llamadas siguientes a esa herramienta ya no preguntan; usa `Allow once`.
+- **Conectar no es autorizar.** El contrato de Adam exige indicar el objetivo y un alcance confirmado antes de enviar tráfico, pero eso es una instrucción al modelo. El control efectivo es tu aprobación en OpenCode y, en Burp, también la suya.
+- **Interactsh es código comunitario con salida a internet.** Su sandbox no monta el proyecto, el perfil ni HOME, pero sí alcanza los servicios de loopback y los sockets Unix abstractos.

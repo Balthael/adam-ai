@@ -119,7 +119,7 @@ func (f *setupFlow) coreHome() {
 	if a.selectProject != nil {
 		location, references := "Project: "+a.workspace, "Engram references: "+a.referenceStatus()
 		if a.userScope {
-			location, references = "User: "+a.workspace, "User MCP: Engram, CodeGraph, Playwright (disabled); Burp inventory; Interactsh pending."
+			location, references = "User: "+a.workspace, "User MCP: Engram, CodeGraph, Playwright, Burp, Interactsh (enabled; only Adam, asking per call)."
 		}
 		f.show("core-start", "Configure ecosystem  /  Adam-AI Core", "Host: OpenCode V2  /  "+location,
 			"Common model: "+label(a.cfg.Common, "Host default"),
@@ -378,8 +378,8 @@ func (f *setupFlow) corePlan(p setupPlan, remove, confirm bool) {
 	}
 	if a.userScope && !remove && f.mcp != nil && f.mcp.global {
 		f.lines = append(f.lines, "User MCP selection: "+strings.Join(f.mcp.selectedNames(), ", "),
-			"Install selected pinned packages once; add disabled user records and scoped tool denials.",
-			"Project memory and index are opened only on explicit connection. Burp: inventory. Interactsh: pending.")
+			"Install selected pinned packages once; register them enabled, with a guard plugin. Other agents are denied; Adam asks per call.",
+			"OpenCode connects them at startup: project memory and index open per project; Interactsh uses the network.")
 		for i, row := range f.mcp.rows {
 			if row.selected {
 				f.lines = append(f.lines, integrationNames[i]+": "+row.state)
@@ -462,14 +462,14 @@ func (f *setupFlow) coreKey(key string) bool {
 				return false
 			}
 			f.show("burp-preparation", "Burp Suite MCP  /  Preparation guide",
-				"Pending: Adam does not install or connect this optional integration. Core needs no Burp installation.",
-				"Installation: Burp Professional also ships a built-in MCP. A missing BApp JAR does not rule it out.",
-				"Activation: loading the extension can start the server (Enabled defaults to true). Leave it unloaded for preparation.",
-				"OpenCode: this guide does not register a server or edit existing settings.",
-				"Agent permissions: no grant or Scope change. Approving history access does not restrict it to one redacted field.",
-				"For the Kali check, record the Burp version, extension version and Enabled state separately. Mark unknowns pending.",
+				"Adam registers PortSwigger's extension endpoint for the user: "+burpEndpoint+". Core needs no Burp installation.",
+				"Install it in Burp (Community or Professional): Extensions > BApp Store > MCP Server > Install.",
+				"Then open Burp's MCP tab and check Enabled. Keep the default host and port, or edit the registered URL.",
+				"Open Burp before OpenCode, or reconnect adam_user_burp from /mcps.",
+				"Each call asks you in OpenCode. Burp asks again before sending requests or reading history; keep that on.",
+				"Burp Professional also ships a built-in MCP with a token per agent; Adam does not configure it.",
 				"Work now: ask Adam about HttpOnly with a redacted Set-Cookie field, or HSTS with the scheme and selected header.",
-				"Upstream: PortSwigger/mcp-server on GitHub. No connection has been tested by this guide.")
+				"Upstream: PortSwigger/mcp-server on GitHub. This guide does not test the connection.")
 		case "e":
 			if a.selectProject == nil || a.userScope {
 				return false

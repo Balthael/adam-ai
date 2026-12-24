@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/projectpaths"
@@ -48,20 +49,22 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 	for i := range integrationNames {
 		status := "Not installed in user tool storage"
 		switch {
-		case i == 3:
-			status = burpInventory(home)
-		case i == 4:
-			status = "Pending integration: no verified vendor MCP"
-		default:
-			if installedBundle(store.Path(), i) {
-				status = "Installed; not registered"
+		case i == burpMCP:
+			status = "Not registered; Burp serves it at " + burpEndpoint
+		case installedBundle(store.Path(), i):
+			status = "Installed; not registered"
+		}
+		if v, ok := found[userID(i)]; ok {
+			status = "Existing registration preserved"
+			if m, ok := v.(map[string]any); ok && m["disabled"] == true {
+				status += " / Disabled"
 			}
-			if v, ok := found[userID(i)]; ok {
-				status = "Existing registration preserved"
-				if m, ok := v.(map[string]any); ok && m["disabled"] == true {
-					status += " / Disabled"
-				}
+			if snap.migrates(i) {
+				status = "Registered by an earlier Adam version; this plan enables it"
 			}
+		}
+		if i == burpMCP {
+			status += ". Extension: " + burpInventory(home)
 		}
 		p.rows = append(p.rows, mcpRow{true, status})
 	}
@@ -70,7 +73,7 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 		if e != nil {
 			return []string{"Current OpenCode location unavailable."}
 		}
-		return checkMCPStatus(ctx, home, state, location, userID)
+		return checkMCPStatus(ctx, home, state, location, len(mcpIDs), userID)
 	}
 	p.apply = func(ctx context.Context) []string {
 		out := []string{"User MCP installation result"}
@@ -79,11 +82,7 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 			if !r.selected {
 				continue
 			}
-			if i < 3 {
-				ids = append(ids, i)
-			} else {
-				out = append(out, integrationNames[i]+": "+r.state)
-			}
+			ids = append(ids, i)
 		}
 		if len(ids) == 0 {
 			return append(out, "No operational components selected. Nothing written.")
@@ -91,7 +90,7 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 		if runtime.GOARCH != "amd64" {
 			return append(out, "Pinned distributions require Linux amd64.")
 		}
-		if _, e := os.Stat("/usr/bin/bwrap"); e != nil {
+		if _, e := os.Stat("/usr/bin/bwrap"); e != nil && !slices.Equal(ids, []int{burpMCP}) {
 			return append(out, "Missing /usr/bin/bwrap; no unsandboxed fallback.")
 		}
 		if _, _, e := snap.merge(ids, exe); e != nil {
@@ -128,7 +127,17 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 		}
 		base := fmt.Sprintf("/proc/self/fd/%d", fd.Fd())
 		var ready []int
+		var kept []string
 		for _, i := range ids {
+			if _, ok := found[userID(i)]; ok && !snap.migrates(i) {
+				kept = append(kept, integrationNames[i])
+			}
+			if i == burpMCP {
+				ready = append(ready, i)
+				out = append(out, integrationNames[i]+": no package needed; Adam registers "+burpEndpoint,
+					"In Burp: Extensions > BApp Store > MCP Server > Install, then check Enabled in the MCP tab.")
+				continue
+			}
 			if e := installMCP(ctx, base, i, fetch); e != nil {
 				out = append(out, integrationNames[i]+": not provisioned — "+e.Error())
 				continue
@@ -142,10 +151,20 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 		if c.Check() != nil || s.Check() != nil {
 			return append(out, "User paths changed; no registrations added.")
 		}
+		if e := installMCPGuard(configFD); e != nil {
+			return append(out, "Not registered: "+e.Error())
+		}
 		if e := snap.publish(configFD, ready, exe); e != nil {
 			return append(out, "Not registered: "+e.Error())
 		}
-		return append(out, "New user registrations are disabled; existing registrations unchanged. No connection or tool grant.")
+		if len(kept) != 0 {
+			out = append(out, "Existing registrations and their rules left unchanged: "+strings.Join(kept, ", "))
+		}
+		if len(kept) == len(ready) {
+			return append(out, "Nothing new to register.")
+		}
+		return append(out, "New registrations are enabled. Restart OpenCode to connect them.",
+			"Only Adam is offered their tools, and it asks you before a call. Update Core to give Adam the rules.")
 	}
 	return p, nil
 }

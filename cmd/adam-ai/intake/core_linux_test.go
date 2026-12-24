@@ -171,6 +171,7 @@ func oldWithProjectContract(model string, s Site) string {
 	s.resource.documentProposal = true
 	s.resource.contextualSkills = true
 	s.resource.workDrafts = true // v0.1.6 adam-work drafts
+	s.resource.mcpTools = true
 	s.resource.agent.Skills = append([]string{"adam-engagement-intake", "adam-scope-handling", "adam-evidence-handling", "adam-hypothesis-handling", "adam-finding-review"}, httpTransportID, cookieReviewID)
 	s.resource.body = projectReviewBody()
 	return s.resource.content(model)

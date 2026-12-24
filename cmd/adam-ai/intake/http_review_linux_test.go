@@ -139,8 +139,9 @@ Use the HTTP evidence review workflow in your project instructions. Ask for any 
 	// v0.1.6 adds exactly the adam-work ask rules after the inert proposal.
 	proposal := `{"action":"adam_propose_document","resource":"proposal","effect":"allow"}`
 	front = strings.Replace(front, proposal, proposal+`,{"action":"read","resource":"adam-work/*","effect":"ask"},{"action":"edit","resource":"adam-work/*","effect":"ask"},{"action":"edit","resource":"adam-work/resume/*","effect":"deny"}`, 1)
+	front = strings.Replace(front, "}]", "}"+mcpAskRules+"]", 1)
 	if err != nil || !strings.HasPrefix(string(def), front+"\n---\n") || string(def) == prior {
-		t.Fatal("expected an updated contract with the prior permissions plus the adam-work rules")
+		t.Fatal("expected an updated contract with the prior permissions plus the adam-work and MCP rules")
 	}
 	if b, err := os.ReadFile(shortcut.target()); err != nil || string(b) != httpReviewCommand {
 		t.Fatal("accepted shortcut did not upgrade")

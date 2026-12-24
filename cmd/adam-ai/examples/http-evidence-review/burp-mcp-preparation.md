@@ -1,17 +1,20 @@
-# Prepare for the Burp MCP lab check
+# Connect Burp Suite to Adam
 
-**Status in Adam: pending, not a Core dependency.** In **Configure ecosystem**, choose the project and press **I** to consult the guide. **Esc** returns to your existing choices. There is no install, enable or permission toggle here.
+**Adam registers Burp; you install its extension.** The global plan adds `adam_user_burp` for PortSwigger's extension at `http://127.0.0.1:9876/mcp`. Core does not depend on it. In **Configure ecosystem**, press **I** to read this summary.
 
-| Check | What the operator can establish without connecting Adam |
+1. In Burp (Community or Professional), open **Extensions → BApp Store → MCP Server → Install**. Installing runs the extension, and its server starts enabled.
+2. In Burp's **MCP** tab, check that **Enabled** is on. Keep the default host and port, or edit the URL of the registration.
+3. Start OpenCode. If it was already open, reconnect `adam_user_burp` from `/mcps`.
+
+| Check | What it does and does not tell you |
 | --- | --- |
-| Installation | Record Burp Suite's edition and version. PortSwigger documents both [built-in Burp MCP](https://portswigger.net/burp/documentation/desktop/tools/burp-mcp) for Professional and a separate BApp extension. A missing extension JAR says nothing about the built-in server. Neither an installation nor an alias proves a connection. |
-| Configuration | The MCP panel lists native registration names in the inspected user or project settings. It does not expose URLs, tokens or commands, register Burp, or change someone else's settings. **V** requests states from an already running OpenCode service; it does not connect servers. |
-| Activation | An extension JAR on disk is not a running server. **Do not load it just to prepare:** loading runs extension code, and its server setting defaults to enabled. If it was already loaded, record the displayed **Enabled** state without changing it. |
-| Effective access | An enabled server does not by itself grant Adam-Orchestrator access. This option requests no permissions and changes no Scope decision. A Burp approval for history access is not a guarantee of project isolation, redaction or read-only agent access. |
+| **V** in the MCP panel | The state an already running OpenCode reports. It does not connect servers. |
+| Extension JAR detected | A file on disk, not a running server. |
+| Connected | OpenCode reached the server. It is not permission to use a tool or proof of scope. |
 
-For the manual lab evaluation, compare the candidate extension with the publisher's [requirements and instructions](https://github.com/PortSwigger/mcp-server/blob/9ad4384b74cc61e48e8af925bdbfaae4b61f0751/README.md#prerequisites). If building from source is being considered, the published prerequisites include `java` and `jar` on `PATH`; the operator can check these with `java --version` and `jar --version`. These checks do not require loading the JAR. Keep an unknown release, server state or permission **unverified**, not “ready”.
+Two approvals protect a call: OpenCode asks before Adam uses a tool, and Burp asks before it sends a request or reads history. Keep both on. Approving history access is not project isolation or redaction: selected entries, including cookies and tokens, reach the model provider. Leave **Enable tools that can edit your config** off unless you need it.
 
-Why preparation stops here: the [configuration default](https://github.com/PortSwigger/mcp-server/blob/9ad4384b74cc61e48e8af925bdbfaae4b61f0751/src/main/kotlin/net/portswigger/mcp/config/McpConfig.kt#L14) and [startup check](https://github.com/PortSwigger/mcp-server/blob/9ad4384b74cc61e48e8af925bdbfaae4b61f0751/src/main/kotlin/net/portswigger/mcp/ExtensionBase.kt#L53) mean that loading is not reliably inert. The [history handler](https://github.com/PortSwigger/mcp-server/blob/9ad4384b74cc61e48e8af925bdbfaae4b61f0751/src/main/kotlin/net/portswigger/mcp/tools/Tools.kt#L299-L306) serializes history entries after approval. These are source observations, not evidence of a connection in Kali.
+The [built-in Burp MCP](https://portswigger.net/burp/documentation/desktop/tools/burp-mcp) of Professional is a different server with a token per agent. Adam does not configure it. This connection has been tested against a simulated server, not yet against a real Burp.
 
 ## Continue the HTTP review without MCP
 

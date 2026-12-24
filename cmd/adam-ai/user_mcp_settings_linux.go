@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
@@ -55,8 +56,88 @@ func readUserSettings(dir *os.File) (userSettings, error) {
 }
 
 func userID(i int) string { return "adam_user_" + mcpIDs[i] }
-func userEntry(i int, exe string) localMCP {
-	return localMCP{Type: "local", Disabled: true, Command: []string{exe, "--user-mcp", mcpIDs[i]}}
+func userEntry(i int, exe string) any {
+	if i == burpMCP {
+		return remoteMCP{Type: "remote", URL: burpEndpoint}
+	}
+	entry := localMCP{Type: "local", Command: []string{exe, "--user-mcp", mcpIDs[i]}}
+	if mcpIDs[i] == "codegraph" {
+		// It indexes the project before serving, for up to 90 seconds; the
+		// host gives up after 30 by default.
+		entry.Timeout = map[string]int{"startup": 120_000}
+	}
+	return entry
+}
+
+// mcpDeny hides a server's tools from every agent without its own later rule.
+// Agent rules are evaluated after these, so Adam's definition can ask instead.
+// A tool.use policy could not express that: it overrides every agent. A
+// project can lift this rule, so installMCPGuard enforces it as well.
+func mcpDeny(name string) map[string]string {
+	return map[string]string{"action": name + "_*", "resource": "*", "effect": "deny"}
+}
+
+// priorPolicy is the hard denial written by v0.1.3 to v0.1.6-preview.1.
+func priorPolicy(name string) map[string]any {
+	return map[string]any{"action": "tool.use", "resource": name + "_*:*", "effect": "deny"}
+}
+
+// migrates reports an unedited registration from those versions: its exact
+// disabled entry together with its exact policy, both in the file Adam writes.
+// Anything else, including a server disabled by the operator, is preserved.
+func (snap userSettings) migrates(i int) bool { return snap.priorIn(snap.target(), i) }
+
+func (snap userSettings) priorIn(file, i int) bool {
+	doc, e := filemerge.UnmarshalJSONObject([]byte(snap[file].raw))
+	if e != nil || i >= projectMCPs {
+		return false
+	}
+	name := userID(i)
+	policies, _ := doc["policies"].([]any)
+	if !containsRule(policies, priorPolicy(name)) {
+		return false
+	}
+	mcp, _ := doc["mcp"].(map[string]any)
+	servers, _ := mcp["servers"].(map[string]any)
+	entry, _ := servers[name].(map[string]any)
+	command, _ := entry["command"].([]any)
+	if len(entry) != 4 || entry["type"] != "local" || entry["codemode"] != false || len(command) != 3 {
+		return false
+	}
+	_, known := entry["disabled"].(bool)
+	return known && command[1] == "--user-mcp" && command[2] == mcpIDs[i]
+}
+
+// target prefers opencode.jsonc, unless only opencode.json holds an earlier
+// registration to enable. One update never spans both files.
+func (snap userSettings) target() int {
+	if snap[1].ino == 0 {
+		return 0
+	}
+	for _, file := range []int{1, 0} {
+		for i := range projectMCPs {
+			if snap.priorIn(file, i) {
+				return file
+			}
+		}
+	}
+	return 1
+}
+
+func containsRule(rules []any, want map[string]any) bool {
+	return slices.ContainsFunc(rules, func(rule any) bool { return reflect.DeepEqual(rule, want) })
+}
+
+func ruleList(doc map[string]any, key string) ([]any, error) {
+	raw, ok := doc[key]
+	if !ok {
+		return nil, nil
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("unexpected %s; preserved", key)
+	}
+	return list, nil
 }
 
 // Preserve every existing registration (including a user's edits to Adam's
@@ -106,10 +187,7 @@ func (snap userSettings) registrationIndex(aliases aliasInventory) (map[string]a
 }
 
 func (snap userSettings) merge(ids []int, exe string) (int, []byte, error) {
-	target := 0
-	if snap[1].ino != 0 {
-		target = 1
-	}
+	target := snap.target()
 	base := []byte(snap[target].raw)
 	if snap[target].ino == 0 {
 		base = []byte("{}")
@@ -122,18 +200,26 @@ func (snap userSettings) merge(ids []int, exe string) (int, []byte, error) {
 	if e != nil {
 		return 0, nil, e
 	}
-	var policies []any
-	if raw, ok := doc["policies"]; ok {
-		policies, ok = raw.([]any)
-		if !ok {
-			return 0, nil, errors.New("unexpected policies; preserved")
-		}
+	policies, e := ruleList(doc, "policies")
+	if e != nil {
+		return 0, nil, e
 	}
-	servers := map[string]localMCP{}
+	permissions, e := ruleList(doc, "permissions")
+	if e != nil {
+		return 0, nil, e
+	}
+	servers := map[string]any{}
+	migrated := false
 	for _, i := range ids {
 		name := userID(i)
 		if _, ok := found[name]; ok {
-			continue
+			if !snap.migrates(i) {
+				continue
+			}
+			migrated = true
+			policies = slices.DeleteFunc(slices.Clone(policies), func(rule any) bool {
+				return reflect.DeepEqual(rule, priorPolicy(name))
+			})
 		}
 		servers[name] = userEntry(i, exe)
 		for other := range found {
@@ -143,26 +229,38 @@ func (snap userSettings) merge(ids []int, exe string) (int, []byte, error) {
 				}
 				return '_'
 			}, other)
-			if normalized == name || strings.HasPrefix(normalized, name+"_") {
+			if other != name && normalized == name || strings.HasPrefix(normalized, name+"_") {
 				return 0, nil, errors.New("user MCP tool namespace already occupied; existing permissions preserved")
 			}
 		}
-		rule := map[string]any{"action": "tool.use", "resource": name + "_*:*", "effect": "deny"}
-		exists := false
-		for _, old := range policies {
-			if reflect.DeepEqual(old, rule) {
-				exists = true
-				break
-			}
+		deny := map[string]any{}
+		for k, v := range mcpDeny(name) {
+			deny[k] = v
 		}
-		if !exists {
-			policies = append(policies, rule)
-		}
+		// The last match wins, so an earlier copy may no longer be effective.
+		permissions = append(slices.DeleteFunc(slices.Clone(permissions), func(rule any) bool {
+			return reflect.DeepEqual(rule, deny)
+		}), deny)
 	}
 	if len(servers) == 0 {
 		return target, nil, nil
 	}
-	overlay, e := json.Marshal(map[string]any{"mcp": map[string]any{"servers": servers}, "policies": policies})
+	if target == 0 && snap[1].ino != 0 {
+		// OpenCode reads opencode.jsonc after opencode.json, so its rules could
+		// lift the denials written here.
+		later, e := filemerge.UnmarshalJSONObject([]byte(snap[1].raw))
+		if e != nil {
+			return 0, nil, e
+		}
+		if later["permissions"] != nil || later["permission"] != nil {
+			return 0, nil, errors.New("opencode.json holds earlier Adam registrations but opencode.jsonc sets permissions; merge both files, then reopen the plan")
+		}
+	}
+	settings := map[string]any{"mcp": map[string]any{"servers": servers}, "permissions": permissions}
+	if migrated {
+		settings["policies"] = policies
+	}
+	overlay, e := json.Marshal(settings)
 	if e != nil {
 		return 0, nil, e
 	}

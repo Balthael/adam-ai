@@ -16,7 +16,7 @@ const help = `Adam-AI · Configurador del ecosistema
 
 Uso: adam-ai [preview]
      adam-ai --burp-cookie-evidence ID NOMBRE_COOKIE < respuesta.http
-     adam-ai --user-mcp engram|codegraph|playwright
+     adam-ai --user-mcp engram|codegraph|playwright|interactsh
      adam-ai --check-mcp-workspace
      adam-ai --help
      adam-ai --version
@@ -26,7 +26,7 @@ En una tubería, o con preview, muestra el informe estático. Solo observa la pl
 y busca OpenCode en PATH; no ejecuta el cliente ni instala componentes.
 La opción de evidencia lee una respuesta HTTP/1.x guardada y devuelve un único
 campo Set-Cookie con sus valores ocultos. No abre Burp ni realiza peticiones.
-OpenCode usa --user-mcp solo al conectar explícitamente un servidor local.
+OpenCode ejecuta --user-mcp para conectar los servidores locales registrados.
 --check-mcp-workspace revisa el directorio actual sin iniciar servicios. Solo en
 una terminal ofrece corregir la raíz 0775 de un proyecto personal bajo HOME con padres seguros.
 `

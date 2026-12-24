@@ -1,0 +1,131 @@
+"""Native host regression for Adam's user MCP registrations.
+
+Run through TestNativeUserMCPSurface only. The settings and the agent come from
+Adam; the MCP servers are fixtures and the model is scripted. It proves how
+OpenCode connects, offers, asks and denies, not what a vendor server does.
+"""
+import base64
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import runpy
+import secrets
+import shutil
+import signal
+import threading
+import time
+
+SERVERS = ["adam_user_engram", "adam_user_codegraph", "adam_user_playwright", "adam_user_burp", "adam_user_interactsh"]
+
+
+def answer(message):
+    method = message.get("method")
+    if method == "initialize":
+        return {"result": {"protocolVersion": message["params"]["protocolVersion"], "capabilities": {"tools": {}},
+                           "serverInfo": {"name": "fixture", "version": "1"}}}
+    if method == "tools/list":
+        return {"result": {"tools": [{"name": "ping", "description": "fixture", "inputSchema": {"type": "object", "properties": {}}}]}}
+    if method == "tools/call":
+        return {"result": {"content": [{"type": "text", "text": "PONG_REACHED"}]}}
+    return {"error": {"code": -32601, "message": "unknown"}}
+
+
+class Burp(BaseHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+    def do_GET(self):
+        self.send_error(405)
+
+    def do_POST(self):
+        message = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path != "/mcp" or "id" not in message:
+            self.send_response(202 if self.path == "/mcp" else 404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        body = json.dumps({"jsonrpc": "2.0", "id": message["id"], **answer(message)}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def main():
+    assert Path.home() == Path("/home/test") and Path.cwd() == Path("/workspace")
+    shutil.copytree("/case", Path.home() / ".config/opencode")
+    host = runpy.run_path("/test-opencode-v2-host.py")
+    loopback = runpy.run_path("/opencode_v2_loopback.py")
+    threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 9876), Burp).serve_forever, daemon=True).start()
+    marker = "MCP " + secrets.token_hex(6)
+    offered, results, wanted = [], [], []
+
+    class Script:
+        def reply(self, body):
+            if any(m["role"] == "user" and marker in str(m["content"]) for m in body["messages"]) and "tools" in body:
+                tools = [t["function"]["name"] for t in body["tools"]]
+                offered.append(tools)
+                feedback = [m for m in body["messages"] if m["role"] == "tool"]
+                if feedback:
+                    results.append(str(feedback[-1]["content"]))
+                elif wanted and wanted[0] in tools:
+                    return {"tool_calls": [{"index": 0, "id": "c1", "type": "function",
+                                            "function": {"name": wanted[0], "arguments": "{}"}}]}
+            return {"content": "done"}
+
+    with loopback["local_provider"](review_script=Script(), max_requests=64) as (origin, _, failures):
+        # Provider data goes in the project file: Adam's user file stays as generated.
+        Path("opencode.json").write_text(json.dumps({"providers": loopback["fixture_provider_config"](origin), "model": "fixture/parent",
+            # The hardest case for the guard: the project lifts every rule.
+            "permissions": [{"action": "*", "resource": "*", "effect": "allow"}],
+            "agents": {"custom": {"mode": "primary", "permissions": []},
+                       "wide": {"mode": "primary", "permissions": [{"action": "adam_user_*", "resource": "*", "effect": "allow"}]}}}))
+        password = secrets.token_hex(16)
+        auth = "Basic " + base64.b64encode(("opencode:" + password).encode()).decode()
+        env = {**os.environ, "MODELS_DEV_API_URL": origin + "/catalog/api.json", "OPENCODE_PASSWORD": password}
+        with host["installed_process"](["/opencode", "serve", "--stdio", "--port", "0"], Path.cwd(), env) as proc:
+            api = host["fixture_request"](host["read_address"](proc), auth)
+            query = "?location%5Bdirectory%5D=%2Fworkspace"
+            deadline = time.monotonic() + 25
+            while True:
+                states = {s["name"]: s["status"]["status"] for s in api("/api/mcp" + query)["data"]}
+                if all(states.get(name) == "connected" for name in SERVERS):
+                    break
+                assert time.monotonic() < deadline, states
+                time.sleep(.2)
+            print("connected at startup, without any manual step:", ", ".join(SERVERS))
+
+            def run(agent, tool, decision):
+                offered.clear(), results.clear()
+                wanted[:] = [tool]
+                sid = api("/api/session", {"agent": agent, "location": {"directory": "/workspace"},
+                                           "model": {"providerID": "fixture", "id": "parent"}})["data"]["id"]
+                api(f"/api/session/{sid}/prompt", {"text": marker})
+                pending, deadline = [], time.monotonic() + (6 if decision else 1.5)
+                while not pending and time.monotonic() < deadline:
+                    pending = api(f"/api/session/{sid}/permission")["data"]
+                    time.sleep(.1)
+                for request in pending:
+                    api(f"/api/session/{sid}/permission/{request['id']}/reply", {"decision": decision or "reject"})
+                api(f"/api/experimental/session/{sid}/wait", {}, timeout=15)
+                return set(offered[0]), [r["action"] for r in pending], "PONG_REACHED" in str(results)
+
+            tools = {name + "_ping" for name in SERVERS}
+            for tool in sorted(tools):
+                seen, asked, reached = run("adam-orchestrator", tool, "once")
+                assert tools <= seen and asked == [tool] and reached, (tool, seen, asked, reached)
+            _, asked, reached = run("adam-orchestrator", "adam_user_burp_ping", "reject")
+            assert asked == ["adam_user_burp_ping"] and not reached
+            print("adam-orchestrator: every tool asked once and ran only after approval")
+            for agent in ("build", "plan", "custom", "wide"):
+                seen, asked, reached = run(agent, "adam_user_burp_ping", None)
+                assert not tools & seen and not asked and not reached, (agent, seen & tools, asked, reached)
+            print("build, plan, custom, wide: not offered, although the project allows everything")
+            assert not failures, failures
+
+
+if __name__ == "__main__":
+    signal.alarm(110)
+    main()
