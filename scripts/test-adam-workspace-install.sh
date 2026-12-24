@@ -27,7 +27,7 @@ child_mode=$(stat -c %a README.md)
 ./install.sh --local "$asset" </dev/null >"$scratch/setup" 2>&1
 bin="$HOME/.local/bin/adam-ai"
 grep -Fq 'no está listo para MCP' "$scratch/setup"
-[[ $("$bin" --version) == 'Adam-AI v0.1.6-preview.1' && $(stat -c %a .) == 775 ]]
+[[ $("$bin" --version) == 'Adam-AI v0.1.6-preview.2' && $(stat -c %a .) == 775 ]]
 if printf 'personal\n' | "$bin" --check-mcp-workspace; then exit 1; fi
 [[ $(stat -c %a .) == 775 ]]
 git config --local core.sharedRepository group

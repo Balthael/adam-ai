@@ -2,12 +2,13 @@
 # Install the Adam-AI executable only. Core is a separate, interactive approval.
 set -euo pipefail
 umask 077
-version=v0.1.6-preview.1
+version=v0.1.6-preview.2
 asset="adam-ai-${version}-linux-amd64.tar.gz"
 repository=github.com/Balthael/adam-ai
 # Trust anchors belong to this checkout, not to the download or a mutable "latest" URL.
-archive_sha=8dd2ae0f3acb8fb6c8728ffecd8ccdcc822b626fcb450036fe4653cbbbbddb4c
-binary_sha=5837f7485969c683aac76a0f593ddd4f6a679029da316aafdeea9bb6b2e3003f
+archive_sha=0beb5cd4af508306eca2ca0f7760834b00ef1f8616418d05388fe609790f7527
+binary_sha=708ea6daad3936fc5f8692584a835425501f7f73c48f3e5905bd05fce83c3e92
+previous_v016_1_sha=5837f7485969c683aac76a0f593ddd4f6a679029da316aafdeea9bb6b2e3003f
 previous_v016_sha=536d653829a645a5a4d86d90a27e37a9e4e8129492a96bf4c3ea27f5b9ded74c
 previous_v014_1_sha=b79b4dccb5d1e203dcc4f3faf5392bf2a37fa8834db2ca30e95b7ab5bd0c4c2d
 previous_v013_1_sha=24ce0ce392207d9c3ef6fb91e944e98ea256fa7c4d610d25d693fce479aaaba7
@@ -90,7 +91,7 @@ if [[ -e $target || -L $target ]]; then
         else
             action=Actualizado
         fi ;;
-        "$previous_mvp_sha"|"$previous_preview_sha"|"$previous_v011_sha"|"$previous_v012_sha"|"$previous_v013_sha"|"$previous_v013_1_sha"|"$previous_v014_sha"|"$previous_v014_1_sha"|"$previous_v016_sha") action=Actualizado ;;
+        "$previous_mvp_sha"|"$previous_preview_sha"|"$previous_v011_sha"|"$previous_v012_sha"|"$previous_v013_sha"|"$previous_v013_1_sha"|"$previous_v014_sha"|"$previous_v014_1_sha"|"$previous_v016_sha"|"$previous_v016_1_sha") action=Actualizado ;;
         *) fail "Ejecutable anterior no reconocido; se conserva $target. Revisa su procedencia antes de moverlo." ;;
     esac
 fi
