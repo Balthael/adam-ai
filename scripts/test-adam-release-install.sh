@@ -14,10 +14,22 @@ config=$(sha256sum "$HOME/.config/opencode/opencode.json")
 target=$HOME/.local/bin/adam-ai
 mkdir -p "$HOME/.local/bin"
 chmod 750 "$HOME"; chmod 700 "$HOME/.local"; chmod 775 "$HOME/.local/bin"
-if printf 'n\n' | "$installer" --local "$asset"; then exit 1; fi
+mkdir -m 775 "$HOME/.local/bin/sub"
+# A rejected package changes nothing, not even that mode.
+cp -- "$asset" "$t/early.tgz"; printf x >> "$t/early.tgz"
+if "$installer" --local "$t/early.tgz" </dev/null; then exit 1; fi
 [[ $(stat -c %a "$HOME/.local/bin") == 775 && ! -e $target ]]
-printf 's\n' | "$installer" --local "$asset" >"$t/approved"
+# The private parent already excludes everyone else, so no question is needed.
+"$installer" --local "$asset" </dev/null >"$t/fixed"
+grep -Fq '775 → 755' "$t/fixed"
 [[ $(stat -c %a "$HOME/.local/bin") == 755 && -x $target ]]
+[[ $(stat -c %a "$HOME/.local/bin/sub") == 775 ]] # Never recursive.
+# Without that private parent the directory may be shared: refuse, change nothing.
+rm -- "$target"; chmod 755 "$HOME/.local"; chmod 775 "$HOME/.local/bin"
+if "$installer" --local "$asset" </dev/null; then exit 1; fi
+[[ $(stat -c %a "$HOME/.local/bin") == 775 && ! -e $target ]]
+chmod 700 "$HOME/.local"; chmod 755 "$HOME/.local/bin"
+"$installer" --local "$asset" </dev/null
 rm -- "$target"
 "$installer" --local "$asset" >"$t/first"
 grep -F 'PATH=' "$t/first" >/dev/null

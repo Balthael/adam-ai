@@ -24,9 +24,11 @@ printf '{"model":"keep/me","mcp":{"servers":{}}}\n' >"$HOME/.config/opencode/ope
 snapshot() { (cd "$HOME/.config" && find . -type f -print0 | sort -z | xargs -0 sha256sum); }
 before=$(snapshot)
 child_mode=$(stat -c %a README.md)
-./install.sh --local "$asset" </dev/null >"$scratch/setup" 2>&1
+# On a terminal that never answers, the installer still finishes on its own.
+timeout 60 script -qefc './install.sh --local "$RELEASE_ARCHIVE"' /dev/null </dev/null >"$scratch/setup"
 bin="$HOME/.local/bin/adam-ai"
-grep -Fq 'no está listo para MCP' "$scratch/setup"
+grep -Fq 'Instalado: Adam-AI' "$scratch/setup"
+! grep -Fq '¿' "$scratch/setup" || exit 1
 [[ $("$bin" --version) == 'Adam-AI v0.1.6-preview.2' && $(stat -c %a .) == 775 ]]
 if printf 'personal\n' | "$bin" --check-mcp-workspace; then exit 1; fi
 [[ $(stat -c %a .) == 775 ]]
@@ -35,11 +37,11 @@ if printf 'personal\n' | script -qefc '"$HOME/.local/bin/adam-ai" --check-mcp-wo
 ! grep -Fq 'Escribe «personal»' "$scratch/shared" || exit 1
 [[ $(stat -c %a .) == 775 ]]
 git config --local --unset core.sharedRepository
-printf '\n' | script -qefc './install.sh --local "$RELEASE_ARCHIVE"' /dev/null >"$scratch/decline"
-grep -Fq 'no está listo para MCP' "$scratch/decline"
+if printf '\n' | script -qefc '"$HOME/.local/bin/adam-ai" --check-mcp-workspace' /dev/null >"$scratch/decline"; then exit 1; fi
+grep -Fq 'Escribe «personal»' "$scratch/decline"
 [[ $(stat -c %a .) == 775 ]]
-printf 'personal\n' | script -qefc './install.sh --local "$RELEASE_ARCHIVE"' /dev/null >"$scratch/accept"
+printf 'personal\n' | script -qefc '"$HOME/.local/bin/adam-ai" --check-mcp-workspace' /dev/null >"$scratch/accept"
 grep -Fq 'Ningún servidor iniciado' "$scratch/accept"
 [[ $(stat -c %a .) == 755 && $(stat -c %a README.md) == "$child_mode" && $(snapshot) == "$before" ]]
 "$bin" --check-mcp-workspace </dev/null
-printf '%s\n' 'Fresh umask 0002 clone: detected, declared shared, declined, then approved; profile preserved.'
+printf '%s\n' 'Fresh umask 0002 clone: installed without questions; explicit check declined, then approved; profile preserved.'
