@@ -39,7 +39,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case len(args) == 1 && args[0] == "--help":
 		report = help
 	case len(args) == 1 && args[0] == "--version":
-		report = "Adam-AI v0.1.6-preview.2\n"
+		report = "Adam-AI v0.1.6-preview.3\n"
 	case len(args) == 1 && args[0] == "--check-mcp-workspace":
 		return checkMCPWorkspace(stdout, stderr)
 	case len(args) == 2 && args[0] == "--user-mcp":

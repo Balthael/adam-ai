@@ -2,6 +2,8 @@
 
 Instala **Adam-Orchestrator** una vez para tu usuario y selecciónalo desde distintos proyectos de OpenCode. Sus skills interpretan evidencia HTTP ya aportada; no escanean objetivos, conectan Burp ni comparten datos entre proyectos.
 
+**Novedad en [v0.1.6-preview.3](docs/releases/v0.1.6-preview.3.md):** instalación guiada con flechas y Enter, que instala Adam, los MCP y los borradores del proyecto en una sola pasada.
+
 **Novedad en [v0.1.6-preview.2](docs/releases/v0.1.6-preview.2.md):** los MCP de Adam conectan solos, Adam pide permiso antes de usarlos y se añaden Burp Suite e Interactsh.
 
 **Novedad en [v0.1.6-preview](docs/releases/v0.1.6-preview.md) y su corrección [v0.1.6-preview.1](docs/releases/v0.1.6-preview.1.md):** el Core de proyecto conserva el trabajo de un engagement entre sesiones de OpenCode. Adam redacta en `adam-work/` y tú registras, archivas y recuperas desde la paleta.
@@ -21,7 +23,7 @@ cd adam-ai
 Si ya tienes el paquete, puedes usar ese mismo instalador sin red:
 
 ```sh
-./install.sh --local /ruta/al/adam-ai-v0.1.6-preview.2-linux-amd64.tar.gz
+./install.sh --local /ruta/al/adam-ai-v0.1.6-preview.3-linux-amd64.tar.gz
 ```
 
 **Linux amd64:** Bash, GNU tar, gzip, coreutils y `flock`. Para clonar necesitas Git; la descarga pública usa `curl` anónimo, sin `gh`. Para una release privada, `./install.sh --private` pide permiso antes de usar una sesión existente de GitHub CLI. No hay cambio automático a credenciales si falla la descarga pública. Las tres vías verifican las mismas huellas del paquete y del ejecutable, e instalan solo `~/.local/bin/adam-ai`. No necesitas Go ni `sudo`.
