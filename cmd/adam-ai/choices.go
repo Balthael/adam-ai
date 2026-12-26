@@ -96,6 +96,9 @@ func (m menu) choices() []choice {
 		}
 		return kept
 	}
+	if m.setup.screen == "wiz-select" {
+		return append(out, more) // Last: Continue keeps the focus.
+	}
 	return append([]choice{more}, out...)
 }
 
@@ -189,7 +192,9 @@ func (m *menu) choiceKey(key string) (action string, handled bool) {
 		}
 		if c.action == moreAction {
 			m.scroll += room
-			m.setup.choice = 0
+			if m.setup.screen != "wiz-select" {
+				m.setup.choice = 0
+			}
 			return "", true
 		}
 		return c.action, false

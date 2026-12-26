@@ -50,7 +50,7 @@ const (
 	cancelled  = "cancelled"
 )
 
-var integrationNotes = []string{"memory for each project", "code index for each project", "isolated browser",
+var integrationNotes = []string{"memory for each project", "code index for each project", "visible browser, uses the internet",
 	"needs its extension inside Burp", "out-of-band callbacks, uses the internet"}
 
 func (f *setupFlow) wizardStart() {
@@ -182,6 +182,9 @@ func (f *setupFlow) wizardKey(key string) bool {
 		w.plan()
 	case "wiz-retry":
 		f.wizardStart()
+		if len(f.wiz.items) == len(w.items) {
+			copy(f.wiz.items, w.items) // Keep what the operator had turned off.
+		}
 	case "back":
 		switch f.screen {
 		case "wiz-permissions", "wiz-review", "wiz-problem":
@@ -268,6 +271,9 @@ func (f *setupFlow) wizardReview() {
 		}
 		if download {
 			lines = append(lines, "Downloads missing packages, up to 900 MB in total, and checks their SHA-256.")
+		}
+		if w.selected(playwrightMCP) {
+			lines = append(lines, "Playwright opens a visible browser with network access. A hostile page that took it over could control your desktop: use a test VM.")
 		}
 		if w.selected(interactshMCP) {
 			lines = append(lines, "Interactsh is a community server and uses public oast.* hosts unless you set your own.")

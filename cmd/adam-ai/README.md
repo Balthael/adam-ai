@@ -304,13 +304,17 @@ per-request permission screens remain in the private acceptance launchers.
 |---|---|---|
 | `adam_user_engram` | Pinned binary, one private store per project | Nothing |
 | `adam_user_codegraph` | Pinned bundle; indexes each project you open in private storage | Nothing |
-| `adam_user_playwright` | Pinned Node, MCP package and Firefox, without network access | Nothing |
+| `adam_user_playwright` | Pinned Node, MCP package and Firefox, with network access and a visible window | Nothing |
 | `adam_user_burp` | Only the registration of `http://127.0.0.1:9876/mcp` | Install PortSwigger's extension inside Burp |
 | `adam_user_interactsh` | Pinned CPython 3.12 and `rek7/interactsh-mcp` 0.1.1, a community server | Nothing, or set your own server |
 
 **Who can use them.** Only `adam-orchestrator`, unless a project's own settings undo it. A global `permissions` rule denies each server's tools, and a small plugin, `plugins/adam-mcp-guard.ts`, withholds them from any other agent even if a project or an agent allows them. This guards against broad permissions, not against a hostile repository: its `opencode.json` can turn the plugin off, redefine a server or stop Adam from asking. Review the OpenCode settings of a repository you do not trust before opening it. If that plugin cannot be installed, no server is registered. Adam's definition asks you before a call. Choose **Allow once**: **Allow always** saves an approval and later calls of that tool no longer ask.
 
 **Burp.** Works in Community and Professional. In Burp, open **Extensions → BApp Store → MCP Server → Install**, then check **Enabled** in the **MCP** tab. Open Burp before OpenCode, or reconnect `adam_user_burp` from `/mcps`; with Burp closed it shows as failed and the others keep working. Burp asks again before it sends requests or reads history: keep that on. If you change the port, edit the registered URL. The built-in Burp MCP (Professional) needs a token per agent and Adam does not configure it.
+
+**Playwright.** The browser opens on your desktop, so you can watch Adam navigate, type and click; each action is slowed slightly. It needs a local X display, which Wayland desktops also provide. Without one, for example over SSH, it runs without a window. It uses its own Firefox and an in-memory profile: none of your cookies, passwords, project or HOME files are available. It can reach the internet, your local network and loopback services such as Burp's proxy. Showing a window means sharing your X display: a page that took over the browser could then see your screen and send keys or clicks to other windows, including a terminal. Even without a window it shares abstract Unix sockets with your session. Visit untrusted targets from a test VM. Adam cannot use the tool that runs arbitrary browser code. The project-only registration keeps the earlier browser, without network or window.
+
+Try: "Open http://testfire.net in the browser, show me the login form and sign in with jsmith / demo1234". Use **Allow once** for each step.
 
 **Interactsh.** ProjectDiscovery publishes no MCP server. This one runs sandboxed without your project, profile or HOME, but it has internet access and can reach services on your loopback address and abstract Unix sockets. Callbacks go through a random public `oast.*` server, whose operator can see them. To use yours, export `INTERACTSH_SERVER` and `INTERACTSH_TOKEN` before starting OpenCode. The server accepts another hostname as a call argument and would send it the same token: check the `server` value before approving `create_session`.
 

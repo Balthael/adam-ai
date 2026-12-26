@@ -85,6 +85,9 @@ func unpackMCP(ctx context.Context, root string, a mcpArchive, fetch fetchArchiv
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(src, 140<<20+1))
 	if err != nil {
+		if diskFull(root, err) {
+			return err
+		}
 		return errors.New("download interrupted; run the installation again")
 	}
 	if n > 140<<20 || fmt.Sprintf("%x", h.Sum(nil)) != a.digest {
@@ -216,6 +219,14 @@ func installedBundle(base string, i int) bool {
 	return err == nil && exe.Mode().IsRegular() && exe.Mode().Perm()&0100 != 0
 }
 
+// diskFull also looks at the file system: some extraction errors do not carry
+// their cause.
+func diskFull(dir string, err error) bool {
+	var st unix.Statfs_t
+	return errors.Is(err, unix.ENOSPC) || errors.Is(err, unix.EDQUOT) ||
+		unix.Statfs(dir, &st) == nil && st.Bavail*uint64(st.Bsize) < 4<<20
+}
+
 func installMCP(ctx context.Context, base string, i int, fetch fetchArchive) error {
 	if installedBundle(base, i) {
 		return nil
@@ -231,6 +242,9 @@ func installMCP(ctx context.Context, base string, i int, fetch fetchArchive) err
 	defer os.RemoveAll(tmp)
 	for _, a := range mcpPackages[i] {
 		if err := unpackMCP(ctx, tmp, a, fetch); err != nil {
+			if diskFull(base, err) {
+				return errors.New("not enough disk space; free about 1 GB and run the installation again")
+			}
 			return err
 		}
 	}

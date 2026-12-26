@@ -115,6 +115,7 @@ func (f *setupFlow) mcpKey(key string) bool {
 				f.lines[0] = "Review user MCP plan"
 				f.lines[1] = "User: " + p.directory
 				f.lines[3] = "Download selected pinned packages once per user. Keep working data private per project."
+				f.lines[4] = "CodeGraph indexes each project in isolation. Playwright opens a visible browser with network access."
 				f.lines = append(f.lines, "Interactsh: community server with internet access and public oast.* hosts unless you set INTERACTSH_SERVER.",
 					"Burp: registers "+burpEndpoint+"; install the extension inside Burp.")
 			}

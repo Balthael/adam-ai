@@ -38,6 +38,7 @@ const (
 	projectMCPs   = 3
 	burpMCP       = 3
 	interactshMCP = 4
+	playwrightMCP = 2
 
 	// burpEndpoint is the default Streamable HTTP address of PortSwigger's
 	// MCP extension. Adam never starts Burp or loads the extension.

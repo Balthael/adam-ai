@@ -196,24 +196,26 @@ func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan
 			drafts016
 			currentDrafts
 		)
-		// No released generation listed here has the MCP rules.
 		type generation struct {
 			proposal, contextual bool
 			body                 string
 			skills               []string
 			review               bool // review description and objective, from v0.1.4
 			drafts               drafts
+			mcp                  bool // MCP rules, with the v0.1.6-preview.3 wording
 		}
 		allSkills, baseSkills := s.resource.agent.Skills, projectSkillIDs[:]
 		description, objective := legacy.resource.description, legacy.resource.agent.Objective
 		previous := []generation{
-			// v0.1.4 to v0.1.6-preview.1 share the current user body.
+			// v0.1.6-preview.2 and .3; then v0.1.4 to v0.1.6-preview.1.
+			{contextual: true, body: s.resource.body, skills: allSkills, review: true, mcp: true},
 			{contextual: true, body: s.resource.body, skills: allSkills, review: true},
 			{contextual: true, body: previousUserIntro + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions, skills: allSkills},
 		}
 		if s.project {
 			previous = []generation{
-				// v0.1.6-preview.1, v0.1.6-preview, then v0.1.4 and v0.1.5.
+				// v0.1.6-preview.2 and .3, v0.1.6-preview.1, v0.1.6-preview, then v0.1.4 and v0.1.5.
+				{proposal: true, contextual: true, body: s.resource.body, skills: allSkills, review: true, drafts: currentDrafts, mcp: true},
 				{proposal: true, contextual: true, body: s.resource.body, skills: allSkills, review: true, drafts: currentDrafts},
 				{proposal: true, contextual: true, body: s.resource.body, skills: allSkills, review: true, drafts: drafts016},
 				{proposal: true, contextual: true, body: s.resource.body, skills: allSkills, review: true},
@@ -231,6 +233,7 @@ func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan
 			legacy.resource.contextualSkills = prior.contextual
 			legacy.resource.documentProposal, legacy.resource.body = prior.proposal, prior.body
 			legacy.resource.workDrafts, legacy.resource.workDraftsV016 = prior.drafts != noDrafts, prior.drafts == drafts016
+			legacy.resource.mcpTools, legacy.resource.mcpToolsV0163 = prior.mcp, prior.mcp
 			legacy.resource.description, legacy.resource.agent.Objective = description, objective
 			if prior.review {
 				legacy.resource.description, legacy.resource.agent.Objective = reviewDescription, reviewObjective

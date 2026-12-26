@@ -74,6 +74,9 @@ func startUserMCP(i int, source, home, data, state string, launch func(string, [
 	}
 	defer base.Close()
 	entry := isolatedMCP(i, source, packages.Path(), base.Path(), r.Key())
+	if i == playwrightMCP {
+		entry.Command = browserCommand(filepath.Join(packages.Path(), bundleNames[i]), desktopArguments(home))
+	}
 	if i != 2 {
 		part := []string{"memory", "index"}[i]
 		tree, e := r.Data("mcp-v013", part)

@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/projectpaths"
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/routing"
+	"golang.org/x/sys/unix"
 )
 
 // wizardFixture drives the product through Bubble Tea with arrow keys, Enter
@@ -566,6 +567,57 @@ func TestLaboratoryApprovalTitleIsUnchanged(t *testing.T) {
 	if f.lines[0] != "Installation Plan  /  Human approval" {
 		t.Fatal(f.lines[0])
 	}
+}
+
+func TestTryAgainKeepsTheSelection(t *testing.T) {
+	x := newWizardFixture(t, 0)
+	if err := os.RemoveAll(filepath.Join(x.home, ".local/share/adam-ai/mcp-tools", bundleNames[2])); err != nil {
+		t.Fatal(err)
+	}
+	x.enter()
+	x.choose("Interactsh")
+	x.choose("Continue")
+	x.approve()
+	x.want("Completed with errors")
+	x.choose("Try again")
+	x.want("[ ] Interactsh", "[x] Engram", "▸ Continue")
+}
+
+func TestContinueIsFocusedOnAShortTerminal(t *testing.T) {
+	x := newWizardFixture(t, 0)
+	x.send(tea.WindowSizeMsg{Width: 60, Height: 12})
+	x.enter()
+	x.want("▸ Continue")
+	x.enter()
+	if x.m.setup.screen != "wiz-review" {
+		t.Fatal(x.m.setup.screen)
+	}
+}
+
+type fullDisk struct{}
+
+func (fullDisk) Read([]byte) (int, error) { return 0, unix.ENOSPC }
+func (fullDisk) Close() error             { return nil }
+
+func TestAFullDiskIsNamed(t *testing.T) {
+	err := installMCP(t.Context(), t.TempDir(), playwrightMCP, func(context.Context, mcpArchive) (io.ReadCloser, error) { return fullDisk{}, nil })
+	if err == nil || !strings.Contains(err.Error(), "disk space") {
+		t.Fatal(err)
+	}
+	if diskFull(t.TempDir(), errors.New("incomplete browser archive")) {
+		t.Fatal("another failure blamed on the disk")
+	}
+}
+
+func TestTheResultIsReadBeforeLeaving(t *testing.T) {
+	x := newWizardFixture(t, 0)
+	x.enter()
+	x.choose("Continue")
+	x.approve()
+	x.send(tea.WindowSizeMsg{Width: 80, Height: 20})
+	x.want("▸ Show more")
+	x.enter()
+	x.want("Choose the adam-orchestrator agent.", "▸ Exit")
 }
 
 func failFetch(context.Context, mcpArchive) (io.ReadCloser, error) {
