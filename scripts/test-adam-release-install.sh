@@ -33,7 +33,7 @@ chmod 700 "$HOME/.local"; chmod 755 "$HOME/.local/bin"
 rm -- "$target"
 "$installer" --local "$asset" >"$t/first"
 grep -F 'PATH=' "$t/first" >/dev/null
-[[ $("$target" --version) == 'Adam-AI v0.1.6-preview.3' ]]
+[[ $("$target" --version) == 'Adam-AI v0.1.6-preview.4' ]]
 inode=$(stat -c %i "$target")
 "$installer" --local "$asset" >/dev/null
 [[ $(stat -c %i "$target") == "$inode" ]]
@@ -44,7 +44,7 @@ cp -- "$asset" "$t/bad.tgz"; printf x >> "$t/bad.tgz"
 if "$installer" --local "$t/bad.tgz"; then exit 1; fi
 [[ $(sha256sum "$target") == "$old" ]]
 "$installer" --local "$asset"
-[[ $("$target" --version) == 'Adam-AI v0.1.6-preview.3' ]]
+[[ $("$target" --version) == 'Adam-AI v0.1.6-preview.4' ]]
 printf 'operator-owned\n' > "$target"
 if "$installer" --local "$asset"; then exit 1; fi
 [[ $(cat "$target") == operator-owned ]]
@@ -61,7 +61,7 @@ cat > "$t/bin/curl" <<'SH'
 set -eu
 echo curl >> "$CALLS"
 [[ ! -v GH_TOKEN && ! -v GITHUB_TOKEN ]]
-[[ $1 == --disable && ${!#} == https://github.com/Balthael/adam-ai/releases/download/v0.1.6-preview.3/adam-ai-v0.1.6-preview.3-linux-amd64.tar.gz ]]
+[[ $1 == --disable && ${!#} == https://github.com/Balthael/adam-ai/releases/download/v0.1.6-preview.4/adam-ai-v0.1.6-preview.4-linux-amd64.tar.gz ]]
 [[ ${FAIL_FETCH:-0} == 0 ]] || exit 22
 while [[ $# -gt 0 && $1 != --output ]]; do shift; done
 cp -- "$FIXTURE_ASSET" "$2"
@@ -71,8 +71,8 @@ cat > "$t/bin/gh" <<'SH'
 set -eu
 echo gh >> "$CALLS"
 [[ ! -v GH_TOKEN && ! -v GITHUB_TOKEN && $GH_PROMPT_DISABLED == 1 ]]
-[[ $# == 9 && $1 == release && $2 == download && $3 == v0.1.6-preview.3 ]]
-[[ $4 == --repo && $5 == github.com/Balthael/adam-ai && $6 == --pattern && $7 == adam-ai-v0.1.6-preview.3-linux-amd64.tar.gz && $8 == --output ]]
+[[ $# == 9 && $1 == release && $2 == download && $3 == v0.1.6-preview.4 ]]
+[[ $4 == --repo && $5 == github.com/Balthael/adam-ai && $6 == --pattern && $7 == adam-ai-v0.1.6-preview.4-linux-amd64.tar.gz && $8 == --output ]]
 [[ ${FAIL_FETCH:-0} == 0 ]] || exit 22
 cp -- "$FIXTURE_ASSET" "$9"
 SH
@@ -88,7 +88,7 @@ if printf 'n\n' | "$installer" --private; then exit 1; fi
 if printf 's\n' | FAIL_FETCH=1 "$installer" --private; then exit 1; fi
 [[ $(cat "$CALLS") == gh && ! -e $target ]]
 printf 's\n' | "$installer" --private
-[[ $("$target" --version) == 'Adam-AI v0.1.6-preview.3' ]]
+[[ $("$target" --version) == 'Adam-AI v0.1.6-preview.4' ]]
 "$installer" --local "$asset" </dev/null
 [[ $(cat "$CALLS") == $'gh\ngh' ]]
 printf '#!/bin/sh\ncase "$1" in -s) echo Linux;; -m) echo aarch64;; esac\n' > "$t/bin/uname"

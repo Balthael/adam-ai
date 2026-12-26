@@ -29,7 +29,7 @@ timeout 60 script -qefc './install.sh --local "$RELEASE_ARCHIVE"' /dev/null </de
 bin="$HOME/.local/bin/adam-ai"
 grep -Fq 'Instalado: Adam-AI' "$scratch/setup"
 ! grep -Fq '¿' "$scratch/setup" || exit 1
-[[ $("$bin" --version) == 'Adam-AI v0.1.6-preview.3' && $(stat -c %a .) == 775 ]]
+[[ $("$bin" --version) == 'Adam-AI v0.1.6-preview.4' && $(stat -c %a .) == 775 ]]
 if printf 'personal\n' | "$bin" --check-mcp-workspace; then exit 1; fi
 [[ $(stat -c %a .) == 775 ]]
 git config --local core.sharedRepository group
