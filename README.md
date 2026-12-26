@@ -28,7 +28,7 @@ Si ya tienes el paquete, puedes usar ese mismo instalador sin red:
 
 La instalación pública y la local **no hacen preguntas**; `--private` solo pide permiso para usar tu sesión de GitHub. Si tu `~/.local` es privado (`700`) y `bin` tiene modo `775`, el instalador quita solo la escritura de grupo de `bin` (`775 → 755`) y te lo indica: Core necesita esa protección y nadie más podía entrar en ese directorio. No cambia permisos recursivamente. Otros directorios escribibles por terceros se rechazan: no cambies un directorio compartido sin revisar a quién afecta.
 
-**Permisos de tus proyectos:** créalos con `mkdir -m 700 RUTA`. Con `umask 0002`, habitual en Kali, un `mkdir` normal deja `0775` y los MCP locales rechazan el proyecto. Para revisar uno existente, ejecuta `~/.local/bin/adam-ai --check-mcp-workspace` desde su raíz. Ese comando sí pregunta: solo ofrece `0775 → 0755` en un proyecto propio bajo `HOME` que cumpla las condiciones de las [notas](docs/releases/v0.1.4-preview.1.md). Escribe `personal` únicamente si conoces su procedencia y nunca fue compartido.
+**Permisos de tus proyectos:** con `umask 0002`, un `mkdir` normal deja `0775` y los MCP locales rechazan el proyecto. **Start installation** lo detecta y ofrece corregirlo. También puedes crear la carpeta con `mkdir -m 700 RUTA` o revisarla con `~/.local/bin/adam-ai --check-mcp-workspace` desde su raíz; ese comando solo cambia un proyecto propio si escribes `personal`.
 
 Si falta el directorio en `PATH`, ejecuta `export PATH="$HOME/.local/bin:$PATH"`. Desde cualquier directorio, inicia el configurador:
 
@@ -36,17 +36,20 @@ Si falta el directorio en `PATH`, ejecuta `export PATH="$HOME/.local/bin:$PATH"`
 adam-ai
 ```
 
-## Activa Core una vez
+## Instala Adam con flechas y Enter
 
 En la [prerelease del binario](docs/releases/v0.1.4-preview.md), las instrucciones de Adam agrupan los datos pendientes del encargo y reutilizan lo confirmado en la sesión. El [laboratorio complementario](labs/defensive-review/LEEME-v015.md) tiene su propio [registro de validación en Kali](docs/evidence/v0.1.5-preview-validacion-kali.md).
 
-El plan **Global (current user)** registra [Engram, CodeGraph, Playwright, Burp Suite e Interactsh](cmd/adam-ai/README.md#user-mcp-integrations-default) y OpenCode los conecta al arrancar. Pulsa **T** en el destino global para cambiar la selección. Si Core ya está instalado, conserva sus modelos, agentes y skills. Para mantener registros exclusivos de un proyecto, sigue disponible **Configure ecosystem → T Project MCP integrations**.
+Entra en la carpeta de tu proyecto y ejecuta `adam-ai`. Muévete con **↑/↓**, acepta con **Enter** y vuelve con **Esc**.
 
 Necesitas OpenCode V2 (comprobado con **2.4.3**). No cambies tu agente predeterminado.
 
-1. En **Configure ecosystem → OpenCode**, pulsa **Enter** para **Global (current user)**. Para instalar solo en el proyecto actual, elige **P · Project (advanced)** desde un directorio de proyecto propio y de confianza.
-2. Pulsa **M** para elegir el modelo general o **P** para elegir una fase. Al abrir el selector, Adam consulta el catálogo de un OpenCode V2 local **ya activo**. Escribe parte del proveedor, modelo o variante; usa **↑/↓** y **Enter**. No hace falta copiar JSON. Si el catálogo no está disponible, elige **Host default** para el modelo general o **Inherit common model** en una fase. **Esc** conserva la preferencia anterior. Solo *Orchestration* se proyecta al agente: la lista no demuestra acceso ni ejecución y las demás preferencias no despachan trabajo.
-3. Revisa **Installation Plan**, abre la confirmación con **Enter** y aprueba con **Y**. Abre la lista de MCP de OpenCode desde dos directorios: los mismos cinco registros `adam_user_*` deben aparecer. Se conectan solos, salvo Burp mientras no esté abierto con su extensión. Conectar no concede permisos: Adam pregunta antes de usarlos.
+1. **Start installation → Continue.** Todo está seleccionado: Engram, CodeGraph, Playwright, Burp Suite, Interactsh y los borradores del proyecto actual. **Enter** sobre un componente lo quita o lo vuelve a poner. Adam-AI Core se incluye siempre.
+2. Si aparece **Fix folder permissions**, acéptalo solo si esas carpetas son tuyas. Con `umask 0002`, habitual en Kali, el grupo puede escribir en ellas y Adam no las usa hasta corregirlo. Solo quita ese permiso de las rutas mostradas y solo lo ofrece si nadie más pertenece a tu grupo.
+3. **Review and confirm → Install.** Hasta aquí no se ha instalado nada. Verás el progreso y, al final, qué se instaló, qué falló y por qué.
+4. Instala la extensión **MCP Server** dentro de Burp, abre `opencode` en tu proyecto y elige `adam-orchestrator`. En `/mcps` deben aparecer conectados los cinco `adam_user_*`; Burp, solo si está abierto con su extensión. Conectar no concede permisos: Adam pregunta antes de usarlos. Consulta la [guía de los MCP](cmd/adam-ai/README.md#user-mcp-integrations-default).
+
+**Opciones menos frecuentes.** **Advanced setup** permite elegir modelos, instalar solo en un proyecto o activar las referencias de Engram. Al elegir un modelo, Adam consulta el catálogo de un OpenCode V2 local **ya activo**; escribe parte del nombre para buscar. La lista no demuestra acceso ni ejecución, y solo *Orchestration* se proyecta al agente. Una instalación existente conserva sus modelos, agentes y skills.
 
 Core instala definiciones en `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/{agents,skills,commands}` y conserva sus recibos y preferencias bajo `${XDG_STATE_HOME:-$HOME/.local/state}/adam-ai/user/`. Solo la parte MCP añade registros y sus denegaciones específicas al archivo de configuración de OpenCode, e instala un plugin propio, `plugins/adam-mcp-guard.ts`, que reserva esas herramientas a Adam. No cambia `AGENTS.md`, credenciales, tus otros plugins ni permisos generales. Las siete skills y el atajo HTTP conservan su funcionamiento. **Evidence, Engagement, Scope y Engram siguen siendo del proyecto**: Global no los busca, copia ni elimina.
 
@@ -56,13 +59,13 @@ Prueba: «Misma cookie y alcance. B1: `sid=[redacted]; Secure`. A1: `sid=[redact
 
 ## Actualización y desinstalación
 
-- **Actualizar:** instala el nuevo ejecutable y vuelve a **Configure ecosystem** en el mismo destino. Solo se actualizan archivos reconocidos y verificados. No se migra ni retira automáticamente una instalación de proyecto anterior; puedes mantenerla o retirarla desde ese proyecto.
+- **Actualizar:** instala el nuevo ejecutable y repite **Start installation** en cada proyecto con persistencia. Solo se actualizan archivos reconocidos y verificados. No se migra ni retira automáticamente una instalación de proyecto anterior; puedes mantenerla o retirarla desde ese proyecto.
 - **Conflictos:** revisa el archivo o la definición del mismo ID que identifica el plan. Los archivos modificados, reemplazados o sin recibo no se adoptan. No borres el perfil de OpenCode. La configuración local o administrada del host puede modificar qué definición se carga.
-- Si `opencode.json` o `opencode.jsonc` permite escritura de grupo u otros (por ejemplo, `664`), Adam lo conserva. Solo si es tu archivo y no es compartido, restringe esos permisos y revisa un plan nuevo. Si es un enlace de tu gestor de dotfiles, no lo deshagas: usa un perfil de OpenCode separado y de confianza con un archivo normal. Adam no sigue enlaces ni cambia estos permisos.
+- Si `opencode.json` o `opencode.jsonc` permite escritura de grupo u otros (por ejemplo, `664`), Adam no lo usa así. **Start installation** ofrece quitar la escritura de grupo si nadie más pertenece a tu grupo; en otro caso, restringe esos permisos tú mismo solo si el archivo no es compartido. Si es un enlace de tu gestor de dotfiles, no lo deshagas: usa un perfil de OpenCode separado y de confianza con un archivo normal. Adam no sigue enlaces ni cambia permisos sin tu aprobación.
 - **Desinstalar:** abre **Manage installation → OpenCode**, elige el destino y confirma **Remove**. Los demás destinos no se tocan. Cuando ya no necesites el configurador, y tras comprobar que es tu ejecutable de Adam, elimina solo `~/.local/bin/adam-ai`.
 
 ## Límites y atribución
 
-La instalación global registra Engram, CodeGraph, Playwright, Burp Suite e Interactsh ya habilitados; por defecto solo Adam recibe sus herramientas y pide permiso antes de usarlas. Burp necesita la extensión oficial de PortSwigger, que instalas tú dentro de Burp. Interactsh usa un servidor MCP comunitario, porque el proveedor no publica uno. Consulta la [guía de los MCP](cmd/adam-ai/README.md#user-mcp-integrations-default). **I** abre la [guía opcional de preparación](cmd/adam-ai/examples/http-evidence-review/burp-mcp-preparation.md). El [recorrido HTTP](cmd/adam-ai/examples/http-evidence-review/README.md) explica cómo trabajar con campos redactados sin compartir tráfico completo. No se ofrecen binarios para macOS, Windows ni ARM.
+La instalación global registra Engram, CodeGraph, Playwright, Burp Suite e Interactsh ya habilitados; por defecto solo Adam recibe sus herramientas y pide permiso antes de usarlas. Burp necesita la extensión oficial de PortSwigger, que instalas tú dentro de Burp. Interactsh usa un servidor MCP comunitario, porque el proveedor no publica uno. Consulta la [guía de los MCP](cmd/adam-ai/README.md#user-mcp-integrations-default). La [guía de Burp](cmd/adam-ai/examples/http-evidence-review/burp-mcp-preparation.md) explica cómo conectarla. El [recorrido HTTP](cmd/adam-ai/examples/http-evidence-review/README.md) explica cómo trabajar con campos redactados sin compartir tráfico completo. No se ofrecen binarios para macOS, Windows ni ARM.
 
 Adam-AI es un proyecto independiente derivado de [Gentle-AI™](https://github.com/Gentleman-Programming/gentle-ai). Se conservan el [README original](README.gentle-ai.md), la [licencia MIT y el copyright de Gentleman Programming](LICENSE), y las licencias propias de los componentes incluidos en la distribución.

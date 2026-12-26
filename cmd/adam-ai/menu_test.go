@@ -39,21 +39,21 @@ func TestMenuViewports(t *testing.T) {
 
 func TestConfiguratorSurface(t *testing.T) {
 	m := menu{}
-	want := []string{"Configure ecosystem", "Manage installation", "Advanced diagnostics", "About", "Quit"}
+	want := []string{"Start installation", "Advanced setup", "Manage installation", "Advanced diagnostics", "About", "Quit"}
 	if !slices.Equal(m.names(), want) {
 		t.Fatalf("normal navigation: got %q, want %q", m.names(), want)
 	}
-	if m.input("7") || m.page != 0 || m.eng.screen != "" {
+	if m.input("8") || m.page != 0 || m.eng.screen != "" {
 		t.Fatal("a lab-only shortcut opened a product page")
 	}
-	if !m.input("5") {
+	if !m.input("6") {
 		t.Fatal("Quit did not exit")
 	}
 }
 
 func TestMenuReadOnlyPages(t *testing.T) {
 	o := observation{system.PlatformIdentity{OS: "linux", Arch: "arm64", Distribution: "kali"}, false, []catalog.Component{{ID: "example", Name: "Example catalog entry"}}}
-	for i, want := range []string{"OpenCode", "Manage installation", "kali", "MIT"} {
+	for i, want := range []string{"OpenCode", "OpenCode", "Manage installation", "kali", "MIT"} {
 		m := menu{}
 		if m.input(string(rune('1' + i))) {
 			t.Fatal("navigation exited")
@@ -73,9 +73,10 @@ func TestHomeShowsLiveContext(t *testing.T) {
 	o := observation{system.PlatformIdentity{OS: "linux", Arch: "amd64", Distribution: "arch"}, false, catalog.AdamCorePreview()}
 	m := menu{}
 	first := m.view(o, 90, 28)
-	if !strings.Contains(first, "NAVIGATION") || !strings.Contains(first, "CONTEXT") || !strings.Contains(first, "Configure ecosystem") {
+	if !strings.Contains(first, "NAVIGATION") || !strings.Contains(first, "CONTEXT") || !strings.Contains(first, "Start installation") {
 		t.Fatalf("missing navigation or setup context: %s", first)
 	}
+	m.input("down")
 	m.input("down")
 	next := m.view(o, 90, 28)
 	if next == first || !strings.Contains(next, "owned") || strings.Contains(next, "Review one plan") {
@@ -95,7 +96,7 @@ func TestScrollReversesImmediatelyAtEnd(t *testing.T) {
 	}
 	send(tea.WindowSizeMsg{Width: 24, Height: 8})
 	press := func(r rune) { send(tea.KeyPressMsg{Code: r, Text: string(r)}) }
-	press('3')
+	press('4')
 	for range 50 {
 		press('j')
 	}

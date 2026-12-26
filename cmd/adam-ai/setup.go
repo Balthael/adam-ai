@@ -16,18 +16,24 @@ type setupPlan struct {
 func (p setupPlan) actionable() bool { return p.apply != nil && p.conflict == "" }
 
 type setupFlow struct {
-	mcp      *mcpPanel
-	agents   *agentSetup
-	review   func(remove bool) (setupPlan, error)
-	screen   string
-	lines    []string
-	plan     setupPlan
-	remove   bool
-	expanded bool
-	advanced []string
+	wiz         *wizard
+	choice      int // focused row on product screens
+	hostMissing bool
+	mcp         *mcpPanel
+	agents      *agentSetup
+	review      func(remove bool) (setupPlan, error)
+	screen      string
+	lines       []string
+	plan        setupPlan
+	remove      bool
+	expanded    bool
+	advanced    []string
 }
 
 func (f *setupFlow) show(screen string, lines ...string) {
+	if f.screen != screen {
+		f.choice = 0
+	}
 	f.screen = screen
 	f.lines = lines
 	f.plan = setupPlan{}
@@ -240,7 +246,8 @@ func (m menu) names() []string {
 func (m menu) contextText() string {
 	if m.setup.review == nil {
 		return [...]string{
-			"Review Core for your OpenCode user, or choose an advanced project installation.",
+			"Choose components, review them and install Adam with its MCP servers.",
+			"Models, project-only installation and other options.",
 			"Inspect the installation and manage only resources owned by Adam.",
 			"Inspect platform and client detection without changing the project.",
 			"Read about Adam and its technical upstream.",

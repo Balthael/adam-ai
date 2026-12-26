@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/projectpaths"
 	"golang.org/x/sys/unix"
 )
 
@@ -104,8 +105,8 @@ func TestProjectSetupPTY(t *testing.T) {
 	}
 	target := project + "/.opencode/agents/adam-orchestrator.md"
 	blocked, waitBlocked := launch(rejected, 80, 24)
-	blocked("", "Configure ecosystem")
-	blocked("1", "Select compatible host")
+	blocked("", "Advanced setup")
+	blocked("2", "Select compatible host")
 	blocked("\r", "Advanced: install or manage")
 	blocked("p", "To choose a different project")
 	message := ansi.Strip(blocked("\r", "No sudo is needed."))
@@ -141,8 +142,8 @@ func TestProjectSetupPTY(t *testing.T) {
 		step("\r", "Advanced: install or manage")
 		step("p", "To choose a different project")
 	}
-	step("", "Configure ecosystem")
-	open("1")
+	step("", "Advanced setup")
+	open("2")
 	step("\r", "Common model:")
 	step("\r", "Installation Plan")
 	step("\r", "Human approval")
@@ -151,8 +152,8 @@ func TestProjectSetupPTY(t *testing.T) {
 	step("n", "Nothing changed.")
 	absent(target)
 	absent(home + "/.local")
-	step("b", "Configure ecosystem")
-	open("1")
+	step("b", "Advanced setup")
+	open("2")
 	step("\r", "Common model:")
 	step("m", "Catalog unavailable")
 	step("\x1b", "Phase overrides:")
@@ -185,8 +186,8 @@ func TestProjectSetupPTY(t *testing.T) {
 		{"OFF", "ON", "y", "Installation complete"},
 		{"ON", "OFF", "y", "Installation complete"},
 	} {
-		step("b", "Configure ecosystem")
-		open("1")
+		step("b", "Advanced setup")
+		open("2")
 		step("\r", "Engram references: "+setting.before)
 		step("e", setting.after[len(setting.after)-1:])
 		step("\r", "Installation Plan")
@@ -197,8 +198,8 @@ func TestProjectSetupPTY(t *testing.T) {
 		}
 		absent(home + "/.local/share")
 	}
-	step("b", "Configure ecosystem")
-	open("2")
+	step("b", "Advanced setup")
+	open("3")
 	step("\r", "All required managed files verified.")
 	step("r", "Removal Plan")
 	step("\r", "Human approval")
@@ -206,8 +207,8 @@ func TestProjectSetupPTY(t *testing.T) {
 	if got, err := os.ReadFile(target); err != nil || string(got) != string(payload) {
 		t.Fatalf("cancelled withdrawal changed the installed definition: %v", err)
 	}
-	step("b", "Configure ecosystem")
-	open("2")
+	step("b", "Advanced setup")
+	open("3")
 	step("\r", "All required managed files verified.")
 	step("r", "Removal Plan")
 	step("\r", "Human approval")
@@ -308,5 +309,68 @@ func checkChangedProjectHelper(t *testing.T, bin, project, home string) {
 	}
 	if entries, err := filepath.Glob(home + "/.local/state/adam-ai/projects/*/engagements"); err != nil || len(entries) != 0 {
 		t.Fatalf("a helper copy changed state: %v %v", entries, err)
+	}
+}
+
+// The guided installation in the built binary, with arrows and Enter only, on
+// an 80×24 terminal and directories created with umask 0002. Only Burp is
+// selected, so nothing is downloaded.
+func TestGuidedInstallationPTY(t *testing.T) {
+	root, err := os.MkdirTemp("/tmp", "adam-guided-pty-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	home := root + "/home"
+	project := home + "/engagement"
+	config := home + "/.config/opencode"
+	for _, dir := range []string{home, project, home + "/.config", config} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mode := os.FileMode(0775)
+	if !projectpaths.PrivateGroup() {
+		mode = 0755 // Adam never offers to change a group that others share.
+	}
+	for _, dir := range []string{project, config} {
+		if err := os.Chmod(dir, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const own = `{"model":"fixture/keep"}`
+	if err := os.WriteFile(config+"/opencode.json", []byte(own), 0600); err != nil {
+		t.Fatal(err)
+	}
+	bin := buildProjectConfigurator(t)
+	const up, enter = "\x1b[A", "\r"
+	step, wait := launchProjectConfigurator(t, bin, project, []string{"PATH=/unavailable", "HOME=" + home, "TERM=xterm-256color"}, 80, 24)
+	step("", "Quit")
+	step(enter, "Select components")
+	// From Continue up: the project, Interactsh, Burp, Playwright, CodeGraph, Engram.
+	step(up+up+enter, "[ ] Interactsh")
+	step(up+up+enter, "[ ] Playwright")
+	step(up+enter, "[ ] CodeGraph")
+	step(up+enter, "[ ] Engram")
+	next := strings.Repeat("\x1b[B", 6) + enter
+	if mode == 0775 {
+		step(next, "Fix folder permissions")
+		next = enter
+	}
+	step(next, "Review and confirm")
+	if _, err := os.Lstat(config + "/agents"); !os.IsNotExist(err) {
+		t.Fatal("installed before the plan was confirmed")
+	}
+	step(enter, "Done!")
+	step(enter, "\x1b[?1049l")
+	wait()
+	raw, err := os.ReadFile(config + "/opencode.json")
+	if err != nil || !strings.Contains(string(raw), "adam_user_burp") || !strings.Contains(string(raw), "fixture/keep") || strings.Contains(string(raw), "adam_user_engram") {
+		t.Fatal(err, string(raw))
+	}
+	for _, path := range []string{config + "/agents/adam-orchestrator.md", config + "/plugins/adam-mcp-guard.ts", project + "/.opencode/agents/adam-orchestrator.md"} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

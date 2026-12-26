@@ -30,7 +30,7 @@ func TestOptionalBurpPreparation(t *testing.T) {
 				}
 				return "/workspace", nil
 			}
-			for _, k := range []string{"1", "select", "select"} {
+			for _, k := range []string{"2", "select", "select"} {
 				m.input(k)
 			}
 			if consult {

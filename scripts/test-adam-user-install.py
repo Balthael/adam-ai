@@ -29,7 +29,7 @@ def inside():
     for name in ("alpha", "beta"):
         Path(name).mkdir()
     with pexpect.spawn("/adam-ai", cwd=str(home), encoding="utf-8", dimensions=(48, 140), timeout=12) as ui:
-        for text, key in (("Configure ecosystem", "1"), ("Select compatible host", "\r"),
+        for text, key in (("Advanced setup", "2"), ("Select compatible host", "\r"),
                           ("Global (current user)", "\r"), ("Common model:", "\r"),
                           ("Installation Plan", "\r"), ("Human approval", "y"), ("Installation complete", "q")):
             ui.expect_exact(text)

@@ -24,20 +24,25 @@ will not fix those paths.
 
 ## Install or remove project definitions
 
-**Burp is optional.** On the project configuration screen, press **I** for
+**Start installation** is the usual way: it installs Adam for your user, the MCP
+servers and drafts for the current project in one approved run. Move with the
+arrows and press Enter. The steps below use **Advanced setup**, for models, a
+project-only installation or Engram references.
+
+**Burp is optional.** On the project configuration screen, choose **Burp MCP guide** for
 the [Burp MCP preparation guide](examples/http-evidence-review/burp-mcp-preparation.md)
-or **Enter** to review the Core plan as usual. The guide is informational:
+or **Review plan** to review the Core plan as usual. The guide is informational:
 it does not install an extension, register a server or grant tool access.
 
-1. Open **Configure ecosystem**. Select **OpenCode**, press **P** at the destination screen and confirm the current
+1. Open **Advanced setup**. Choose **Use OpenCode**, then **Project (advanced)**, and confirm the current
    project as the destination. To use a different project, start Adam there.
-2. Keep **Host default**, or open the searchable model selector: **M** for
-   the common model, **P** for an optional phase override.
+2. Keep **Host default**, or open the searchable model selector: **Common
+   model**, or **Phase preferences** for an optional phase override.
 3. Leave **Engram references** off unless you want to locate future confirmed
-   documents by reference. `E` toggles the setting for this project.
-4. Review the one **Installation Plan**. `D` shows exact destinations,
-   ownership records, and changes. Enter opens the confirmation; only `Y`
-   approves it. Cancelling writes nothing. Changes to the approved snapshot
+   documents by reference. **Toggle Engram** changes the setting for this project.
+4. Review the one **Installation Plan**. **View details** shows exact destinations,
+   ownership records, and changes. **Install** opens the confirmation and approves it there,
+   after the whole plan has been shown. Cancelling writes nothing. Changes to the approved snapshot
    require a new plan.
 5. In local OpenCode 2.4.3, open the same project and select `adam-orchestrator`
    explicitly. Adam verifies local bytes and ownership, not effective host
@@ -107,7 +112,7 @@ private project state with a remote OpenCode server.
 
 ### Engram references (optional)
 
-Use **Configure ecosystem → E Toggle Engram → Review plan** to turn references
+Use **Advanced setup → Toggle Engram → Review plan** to turn references
 on or off for an installed project. The default is **OFF**, including installs
 from before the setting existed. A change does not index earlier copies.
 
@@ -202,8 +207,8 @@ local SHA-256 comparisons, not signatures or proof of time.
 
 OpenCode V2 is needed to use the installed definitions, not to write or
 remove them. Adam does not run any executable found on `PATH`, install
-dependencies, or start a service. In **Configure ecosystem**, open **M** for
-the common model or **P** and select a phase. Type to filter by provider, model
+dependencies, or start a service. In **Advanced setup**, open **Common model**
+or **Phase preferences** and select a phase. Type to filter by provider, model
 ID or variant; use the arrows and Enter. Esc leaves the preference unchanged.
 Select **Host default** to clear the common model or **Inherit common model**
 to remove a phase override. Only approving the installation plan saves changes.
@@ -293,7 +298,7 @@ per-request permission screens remain in the private acceptance launchers.
 
 ## User MCP integrations (default)
 
-The global plan installs and registers five servers; **T** changes the selection. They are enabled: OpenCode connects them when it starts.
+**Start installation** installs and registers five servers; turn off the ones you do not want. They are enabled: OpenCode connects them when it starts.
 
 | Server | What Adam installs | What you still do |
 |---|---|---|
@@ -313,6 +318,6 @@ The global plan installs and registers five servers; **T** changes the selection
 
 ## Project MCP integrations
 
-From the project directory, open **Configure ecosystem → T Project MCP integrations** for a separate installation of Engram, CodeGraph and Playwright inside this project's private storage. The user installation already covers every project, so most people do not need it. **Space** toggles an item, **Enter** reviews the plan, and **Y** installs. New registrations are enabled, denied to other agents by the project settings and asked for by Adam. The guard plugin covers them only if the user installation is present. Existing project settings files are never rewritten, so a registration made by an earlier version stays disabled until you change it.
+From the project directory, open **Advanced setup → Project MCP integrations** for a separate installation of Engram, CodeGraph and Playwright inside this project's private storage. The user installation already covers every project, so most people do not need it. Enter turns an item on or off; **Continue** opens the plan, where **Install selected** approves it. New registrations are enabled, denied to other agents by the project settings and asked for by Adam. The guard plugin covers them only if the user installation is present. Existing project settings files are never rewritten, so a registration made by an earlier version stays disabled until you change it.
 
-Adam verifies pinned public archives before extraction and does not run package scripts. **V** requests status from an already running local OpenCode service; it does not start one.
+Adam verifies pinned public archives before extraction and does not run package scripts. **Check connection status** requests status from an already running local OpenCode service; it does not start one.

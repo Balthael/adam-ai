@@ -170,7 +170,7 @@ func TestProjectReferenceWithdrawal(t *testing.T) {
 	f.request(t, a, "initialize-demo", "", 0, nativeDraft)
 	f.request(t, a, "select inventory demo", "confirm", 0, nativeSaved)
 	before := snapshot(t, f.projectData(a))
-	step, wait := f.setup(t, a, "2")
+	step, wait := f.setup(t, a, "3")
 	step("\r", "All required managed files verified.")
 	step("r", "Removal Plan")
 	step("\r", "Human approval")

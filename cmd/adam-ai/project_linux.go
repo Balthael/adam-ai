@@ -4,10 +4,12 @@ import (
 	"errors"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/intake"
+	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/projectpaths"
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/routing"
 )
 
@@ -31,10 +33,8 @@ func projectSetup(cwd func() (string, error), home, state string) *agentSetup {
 		a.review = coreReview(site, func(cfg routing.Preferences) error {
 			if err := cfg.Validate(a.detected); err != nil {
 				old, oldErr := site.ReadCoreConfig()
-				on, policyErr := site.ReadDocumentReferences()
-				if oldErr == nil && policyErr == nil && on != a.references &&
-					old.Common == cfg.Common && maps.Equal(old.Overrides, cfg.Overrides) {
-					return nil // A policy-only update does not select a model.
+				if oldErr == nil && old.Common == cfg.Common && maps.Equal(old.Overrides, cfg.Overrides) {
+					return nil // An update that keeps the preferences does not select a model.
 				}
 				return errors.New("explicit models must match the detected OpenCode catalog; reopen the model selector or choose inheritance")
 			}
@@ -49,6 +49,11 @@ func projectSetup(cwd func() (string, error), home, state string) *agentSetup {
 // project destination. Both scopes retain the same plan approval boundary.
 func ecosystemSetup(cwd func() (string, error), home, config, state string) *agentSetup {
 	a := projectSetup(cwd, home, state)
+	a.home = home
+	a.fresh = func() *agentSetup { return ecosystemSetup(cwd, home, config, state) }
+	a.permissions = func(project bool, approved []string) ([]string, error) {
+		return groupWritable(cwd, home, config, state, project, approved)
+	}
 	a.openUserMCP = func() (*mcpPanel, error) {
 		site, e := intake.NewUserSite(home, config, state)
 		if e != nil {
@@ -86,6 +91,40 @@ func ecosystemSetup(cwd func() (string, error), home, config, state string) *age
 		return site.UserConfigRoot(), nil
 	}
 	return a
+}
+
+// groupWritable covers the paths Core and the MCP registration need. A project
+// that declares Git sharing is never offered.
+func groupWritable(cwd func() (string, error), home, config, state string, project bool, approved []string) ([]string, error) {
+	if config == "" {
+		config = filepath.Join(home, ".config")
+	}
+	data := os.Getenv("XDG_DATA_HOME")
+	if data == "" {
+		data = filepath.Join(home, ".local", "share")
+	}
+	if state == "" {
+		state = filepath.Join(home, ".local", "state")
+	}
+	resources := func(root string) (out []string) {
+		out = append(out, root)
+		for _, name := range []string{"agents", "skills", "commands", "plugins", "opencode.json", "opencode.jsonc"} {
+			out = append(out, filepath.Join(root, name))
+		}
+		return
+	}
+	paths := append([]string{config, filepath.Join(home, ".local"), data, state}, resources(filepath.Join(config, "opencode"))...)
+	out, err := projectpaths.NarrowGroupWrite(home, paths, approved)
+	if err != nil || !project {
+		return out, err
+	}
+	dir, err := cwd()
+	if err != nil || !projectpaths.PersonalProject(dir) {
+		return out, nil
+	}
+	paths = append([]string{dir, filepath.Join(dir, "opencode.json"), filepath.Join(dir, "opencode.jsonc")}, resources(filepath.Join(dir, ".opencode"))...)
+	more, err := projectpaths.NarrowGroupWrite(home, paths, approved)
+	return append(out, more...), err
 }
 
 func projectDirectoryRecovery(err error) []string {

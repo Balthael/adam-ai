@@ -299,7 +299,7 @@ func inspectMCPWith(dir, home, state string, fetch fetchArchive) (*mcpPanel, err
 		case installedBundle(base, i):
 			label = "Installed; host connection not checked"
 		}
-		p.rows = append(p.rows, mcpRow{true, label})
+		p.rows = append(p.rows, mcpRow{selected: true, state: label})
 	}
 	p.check = func(ctx context.Context) []string {
 		return checkMCPStatus(ctx, home, state, dir, projectMCPs, func(i int) string { return serverID(i, key) })
@@ -437,7 +437,7 @@ func inspectMCPWith(dir, home, state string, fetch fetchArchive) (*mcpPanel, err
 		if err != nil {
 			return append(out, "Installed dependencies retained; not configured: "+err.Error())
 		}
-		return append(out, "Registered and enabled: "+where, "OpenCode connects them when it starts. Only Adam may call their tools, and each call asks you.")
+		return append(out, "Registered and enabled: "+where, "OpenCode connects them when it starts. These settings deny their tools to other agents; Adam asks before a call.")
 	}
 	return p, nil
 }

@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/projectpaths"
@@ -46,6 +45,9 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 		return nil, e
 	}
 	p := &mcpPanel{global: true, directory: cfg.Path(), aliases: aliases.lines()}
+	if _, e := os.Stat("/usr/bin/bwrap"); e != nil {
+		p.missing = "bubblewrap is missing, so only Burp can be registered. Run: sudo apt install bubblewrap"
+	}
 	for i := range integrationNames {
 		status := "Not installed in user tool storage"
 		switch {
@@ -66,7 +68,7 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 		if i == burpMCP {
 			status += ". Extension: " + burpInventory(home)
 		}
-		p.rows = append(p.rows, mcpRow{true, status})
+		p.rows = append(p.rows, mcpRow{selected: true, state: status, ready: i == burpMCP || installedBundle(store.Path(), i)})
 	}
 	p.check = func(ctx context.Context) []string {
 		location, e := cwd()
@@ -77,6 +79,16 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 	}
 	p.apply = func(ctx context.Context) []string {
 		out := []string{"User MCP installation result"}
+		p.failed, p.kept = "", nil
+		stop := func(reason string) []string {
+			p.failed = reason
+			return append(out, reason)
+		}
+		step := func(i int, state, detail string) {
+			if p.step != nil {
+				p.step(i, state, detail)
+			}
+		}
 		var ids []int
 		for i, r := range p.rows {
 			if !r.selected {
@@ -88,79 +100,97 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 			return append(out, "No operational components selected. Nothing written.")
 		}
 		if runtime.GOARCH != "amd64" {
-			return append(out, "Pinned distributions require Linux amd64.")
-		}
-		if _, e := os.Stat("/usr/bin/bwrap"); e != nil && !slices.Equal(ids, []int{burpMCP}) {
-			return append(out, "Missing /usr/bin/bwrap; no unsandboxed fallback.")
+			return stop("Pinned distributions require Linux amd64.")
 		}
 		if _, _, e := snap.merge(ids, exe); e != nil {
-			return append(out, e.Error())
+			return stop(e.Error())
 		}
 		// Core may have created the config directory after plan review.
 		// Re-open it safely and compare both files before publishing.
 		c, e := projectpaths.UserMCP(home, config, false)
 		if e != nil {
-			return append(out, e.Error())
+			return stop(e.Error())
 		}
 		defer c.Close()
 		configFD, e := c.Open(privateMkdir)
 		if e != nil {
-			return append(out, e.Error())
+			return stop(e.Error())
 		}
 		defer configFD.Close()
 		cur, e := readUserSettings(configFD)
 		if e != nil || cur != snap {
-			return append(out, "User settings changed; reopen the plan. Nothing registered.")
+			return stop("User settings changed; reopen the plan. Nothing registered.")
 		}
 		s, e := projectpaths.UserMCP(home, data, true)
 		if e != nil {
-			return append(out, e.Error())
+			return stop(e.Error())
 		}
 		defer s.Close()
 		fd, e := s.Open(privateMkdir)
 		if e != nil {
-			return append(out, e.Error())
+			return stop(e.Error())
 		}
 		defer fd.Close()
 		if e := unix.Flock(int(fd.Fd()), unix.LOCK_EX|unix.LOCK_NB); e != nil {
-			return append(out, "User package installation busy.")
+			return stop("User package installation busy.")
 		}
 		base := fmt.Sprintf("/proc/self/fd/%d", fd.Fd())
 		var ready []int
-		var kept []string
+		fresh := 0
 		for _, i := range ids {
-			if _, ok := found[userID(i)]; ok && !snap.migrates(i) {
-				kept = append(kept, integrationNames[i])
-			}
-			if i == burpMCP {
+			_, kept := found[userID(i)]
+			kept = kept && !snap.migrates(i)
+			registered := func() {
 				ready = append(ready, i)
+				if kept {
+					p.kept = append(p.kept, integrationNames[i])
+				} else {
+					fresh++
+				}
+				step(i, "ok", "")
+			}
+			step(i, "running", "")
+			if i == burpMCP {
+				registered()
 				out = append(out, integrationNames[i]+": no package needed; Adam registers "+burpEndpoint,
 					"In Burp: Extensions > BApp Store > MCP Server > Install, then check Enabled in the MCP tab.")
 				continue
 			}
-			if e := installMCP(ctx, base, i, fetch); e != nil {
+			var e error
+			if ctx.Err() != nil {
+				e = errors.New("cancelled")
+			} else if p.missing != "" {
+				e = errors.New(p.missing)
+			} else {
+				e = installMCP(ctx, base, i, fetch)
+			}
+			if e != nil {
 				out = append(out, integrationNames[i]+": not provisioned — "+e.Error())
+				step(i, "failed", e.Error())
 				continue
 			}
-			ready = append(ready, i)
+			registered()
 			out = append(out, integrationNames[i]+": package installed")
 		}
+		if ctx.Err() != nil {
+			return stop("Installation cancelled; no servers were registered.")
+		}
 		if len(ready) == 0 {
-			return append(out, "No registrations added.")
+			return stop("No registrations added.")
 		}
 		if c.Check() != nil || s.Check() != nil {
-			return append(out, "User paths changed; no registrations added.")
+			return stop("User paths changed; no registrations added.")
 		}
 		if e := installMCPGuard(configFD); e != nil {
-			return append(out, "Not registered: "+e.Error())
+			return stop("Not registered: " + e.Error())
 		}
 		if e := snap.publish(configFD, ready, exe); e != nil {
-			return append(out, "Not registered: "+e.Error())
+			return stop("Not registered: " + e.Error())
 		}
-		if len(kept) != 0 {
-			out = append(out, "Existing registrations and their rules left unchanged: "+strings.Join(kept, ", "))
+		if len(p.kept) != 0 {
+			out = append(out, "Existing registrations and their rules left unchanged: "+strings.Join(p.kept, ", "))
 		}
-		if len(kept) == len(ready) {
+		if fresh == 0 {
 			return append(out, "Nothing new to register.")
 		}
 		return append(out, "New registrations are enabled. Restart OpenCode to connect them.",

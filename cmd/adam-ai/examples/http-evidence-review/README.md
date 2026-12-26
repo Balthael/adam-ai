@@ -5,7 +5,7 @@ Ask Adam whether a selected HTTP response supports a claim, or whether two captu
 ## Try the bundle on Kali Linux amd64
 
 1. Use the U10 `adam-ai` executable and your existing OpenCode 2.4.3 installation. For the local test bundle, verify `sha256sum -c SHA256SUMS` from its directory. Keep the executable at a stable, trusted path after installation; Core's existing document helper is bound to that executable.
-2. From a **new private test project**, launch the U10 executable. Select **Configure ecosystem → OpenCode → current project**. Keep **Host default** or choose a model already available to you. Read the installation plan (`D` for details); approve it only if the project, permissions and destinations are correct. No credentials, MCP setup or change to the host default are needed to install. A chat with your model uses its usual provider and may incur charges.
+2. From a **new private test project**, launch the U10 executable. Select **Advanced setup → Use OpenCode → Project (advanced)**. Keep **Host default** or choose a model already available to you. Read the installation plan (**View details** for the full list); approve it only if the project, permissions and destinations are correct. No credentials, MCP setup or change to the host default are needed to install. A chat with your model uses its usual provider and may incur charges.
 3. Open the same project in OpenCode and select **Adam-Orchestrator**. Start a fresh conversation for each row below. Paste only the synthetic example as an ordinary message; do not mention a skill ID or invoke a slash command.
 
 | Natural-language request | What to look for |

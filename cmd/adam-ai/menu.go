@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"strings"
-	"time"
 	"unicode"
 
 	"charm.land/bubbles/v2/key"
@@ -11,7 +10,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/catalog"
 )
 
-var options = [...]string{"Configure ecosystem", "Manage installation", "Advanced diagnostics", "About", "Quit"}
+var options = [...]string{"Start installation", "Advanced setup", "Manage installation", "Advanced diagnostics", "About", "Quit"}
 
 // Zero is the main page; the numbered detail pages have no action callbacks.
 type menu struct {
@@ -61,6 +60,14 @@ func (m *menu) searchModels(text string) {
 
 func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case wizardTick:
+		if m.setup.screen != "wiz-install" || v.w != m.setup.wiz {
+			return m, nil
+		}
+		m.setup.wizardProgress()
+		if m.setup.screen == "wiz-install" {
+			return m, v.w.next()
+		}
 	case mcpResult:
 		if m.setup.screen == "mcp-busy" && v.panel == m.setup.mcp {
 			m.setup.show("mcp-result", v.lines...)
@@ -90,6 +97,9 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		if visualReview(m.eng.screen) && (v.Width != m.width || v.Height != m.height) {
 			m.eng.show(m.eng.screen)
+		}
+		if m.setup.product() && m.setup.readFirst() && (v.Width != m.width || v.Height != m.height) {
+			m.scroll = 0 // Rows moved: read the plan again before approving it.
 		}
 		m.width, m.height = max(1, v.Width), max(1, v.Height)
 	case tea.PasteMsg:
@@ -140,6 +150,20 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(v, keys.open):
 			action = "select"
 		}
+		if m.setup.screen == "wiz-install" && action == "quit" {
+			m.setup.wiz.stop()
+			return m, nil
+		}
+		if m.page != 0 {
+			chosen, handled := m.choiceKey(action)
+			if handled {
+				m.clampScroll()
+				return m, nil
+			}
+			if chosen != "" {
+				action = chosen
+			}
+		}
 		if m.input(action) {
 			if m.setup.agents != nil {
 				m.setup.agents.cancelCatalog()
@@ -147,11 +171,15 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 	}
+	if w := m.setup.wiz; m.setup.screen == "wiz-install" && !w.started {
+		m.setup.wizardProgress()
+		return m, w.begin()
+	}
 	if p := m.setup.mcp; m.setup.screen == "mcp-busy" && p != nil && p.work != nil {
 		run := p.work
 		p.work = nil
 		return m, func() tea.Msg {
-			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+			ctx, cancel := context.WithTimeout(context.Background(), wizardLimit)
 			defer cancel()
 			return mcpResult{p, run(ctx)}
 		}
@@ -167,11 +195,15 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	}
+	m.clampScroll()
+	return m, nil
+}
+
+func (m *menu) clampScroll() {
 	if m.page != 0 && m.scroll > 0 {
 		rows, room := m.detailRows(m.observed, m.width, m.height)
 		m.scroll = min(m.scroll, max(0, len(rows)-room))
 	}
-	return m, nil
 }
 
 func (m menu) View() tea.View {
@@ -195,6 +227,9 @@ func (m *menu) input(key string) (quit bool) {
 	switch key {
 	case "quit":
 		return true
+	case "wiz-home":
+		m.page, m.scroll = 0, 0
+		m.setup.show("")
 	case "back":
 		if m.setup.expanded {
 			m.setup.expanded = false
@@ -216,7 +251,7 @@ func (m *menu) input(key string) (quit bool) {
 	default:
 		if m.page != 0 {
 			if m.setup.screen != "" {
-				if m.setup.screen == "confirm" && (key == "y" || key == "Y") && !m.confirmationFits(m.width, m.height) {
+				if (m.setup.screen == "confirm" || m.setup.product() && m.setup.readFirst()) && (key == "y" || key == "Y") && !m.confirmationSeen() {
 					return false
 				}
 				if !m.setup.expanded && (m.setup.screen == "result" || m.setup.screen == "verify") && key == "select" {
@@ -241,7 +276,12 @@ func (m *menu) input(key string) (quit bool) {
 		switch m.names()[m.cursor] {
 		case "Engagements":
 			m.eng.list()
-		case "Start setup", "Configure ecosystem", "Manage installation":
+		case "Start installation":
+			m.setup.hostMissing = !m.observed.found
+			if m.setup.agents != nil && m.setup.agents.fresh != nil {
+				m.setup.wizardStart()
+			}
+		case "Start setup", "Advanced setup", "Manage installation":
 			if m.setup.agents != nil || m.setup.review != nil {
 				m.setup.open(m.names()[m.cursor] == "Manage installation")
 			}
@@ -260,10 +300,12 @@ func (m menu) detailContent(o observation) []string {
 	case 1:
 		return []string{options[0], "", "Host: OpenCode", o.clientStatus(), "No project installation plan is available. Nothing will be written."}
 	case 2:
-		return []string{options[1], "", "No project installation has been verified.", "Only files owned by Adam may be changed."}
+		return []string{options[1], "", "Host: OpenCode", "No configurable installation is available. Nothing will be written."}
 	case 3:
-		return append([]string{options[2], ""}, o.details(2)[2:]...)
+		return []string{options[2], "", "No project installation has been verified.", "Only files owned by Adam may be changed."}
 	case 4:
+		return append([]string{options[3], ""}, o.details(2)[2:]...)
+	case 5:
 		return o.details(5)
 	}
 	return nil

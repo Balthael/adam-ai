@@ -25,8 +25,8 @@ func testTerminal(t *testing.T, tracer, binary, home, path string) {
 		width, height   uint16
 		found           bool
 	}{
-		{"wide", "", "q quit", 90, 28, true},
-		{"compact", "", "j/k Enter b q", 32, 12, false},
+		{"wide", "", "enter select", 90, 28, true},
+		{"compact", "", "enter select", 32, 12, false},
 		{"explicit preview", "preview", "Core previsto", 80, 24, true},
 		{"explicit version", "--version", strings.TrimSuffix(releaseVersion(t, repoRoot(t)), "\n") + "\r\n", 80, 24, false},
 		{"explicit help", "--help", "adam-ai --help", 80, 24, false},
@@ -82,52 +82,52 @@ func testTerminal(t *testing.T, tracer, binary, home, path string) {
 					t.Fatal(first)
 				}
 				if tc.name == "wide" {
-					for _, want := range []string{"Agentic Pentesting Environment Configurator", "Scope-first", "Evidence-first", "Human-controlled", "Configure ecosystem", "Manage installation", "Advanced diagnostics", "About", "Quit"} {
+					for _, want := range []string{"Agentic Pentesting Environment Configurator", "Scope-first", "Evidence-first", "Human-controlled", "Start installation", "Advanced setup", "Manage installation", "Advanced diagnostics", "About", "Quit"} {
 						if !strings.Contains(first, want) {
 							t.Errorf("missing %q on main screen: %q", want, first)
 						}
 					}
-					send("\r")
+					send("2")
 					readUntil("Host: OpenCode")
 					send("b")
-					readUntil("Configure ecosystem")
+					readUntil("Start installation")
 					// A function key's parameter is not a numeric selection.
 					send("\x1b[2~\x1bOB")
-					readUntil("> 2")
+					readUntil("> 3")
 					send("\x1b[1;5A")
-					readUntil("> 1")
-					send("\x1b[B")
 					readUntil("> 2")
+					send("\x1b[B")
+					readUntil("> 3")
 					send("\r")
 					readUntil("owned")
 					send("\x1b")
-					readUntil("Configure ecosystem")
-					send("3")
+					readUntil("Start installation")
+					send("4")
 					readUntil("Architecture:")
 					send("b")
-					readUntil("Configure ecosystem")
-					send("4")
+					readUntil("Start installation")
+					send("5")
 					readUntil("Gentle AI v5.0.0")
 					send("b")
-					readUntil("> 4. About") // Tea redraws changed cells, not a full text frame.
+					readUntil("> 5. About") // Tea redraws changed cells, not a full text frame.
 					if err := unix.IoctlSetWinsize(sfd, unix.TIOCSWINSZ, &unix.Winsize{Row: 12, Col: 32}); err != nil {
 						t.Fatal(err)
 					}
-					resized := readUntil("j/k Enter b q")
+					resized := readUntil("↑↓ move")
 					if !strings.Contains(ansi.Strip(resized), "CONFIGURATOR") {
 						t.Fatalf("no compact frame after resize: %q", resized)
 					}
 				}
-				send("3")
+				send("4")
 				want := "OpenCode: not found in PATH"
 				if tc.found {
 					want = "OpenCode: found in PATH"
 				}
 				readUntil(want)
 				send("b")
-				readUntil("Configure ecosystem")
+				readUntil("Start installation")
 				if tc.found {
-					send("5")
+					send("6")
 				} else {
 					send("\x03")
 				}
@@ -193,7 +193,7 @@ func testTerminal(t *testing.T, tracer, binary, home, path string) {
 					_ = cmd.Wait()
 				}
 			}()
-			readScreen(t, master, "q quit")
+			readScreen(t, master, "enter select")
 			if before == state() {
 				t.Fatal("signal probe did not enter raw mode")
 			}

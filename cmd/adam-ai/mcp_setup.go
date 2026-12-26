@@ -9,6 +9,7 @@ var integrationNames = []string{"Engram", "CodeGraph", "Playwright", "Burp Suite
 
 type mcpRow struct {
 	selected bool
+	ready    bool // nothing to download
 	state    string
 }
 
@@ -21,6 +22,11 @@ type mcpPanel struct {
 	apply     func(context.Context) []string
 	check     func(context.Context) []string
 	work      func(context.Context) []string
+
+	step    func(i int, state, detail string) // optional progress
+	failed  string                            // why nothing was registered
+	missing string                            // host dependency the operator must install
+	kept    []string                          // registrations left as they were
 }
 
 func (p *mcpPanel) selectedNames() []string {
@@ -45,7 +51,13 @@ func (f *setupFlow) mcpList() {
 		f.lines[0] = "User MCP integrations"
 		f.lines[1] = "User: " + p.directory
 	}
+	if f.product() {
+		f.lines[2] = "Selected servers connect when OpenCode starts. Enter turns one on or off."
+	}
 	for i, row := range p.rows {
+		if f.product() {
+			break // The rows are choices there.
+		}
 		mark := "[ ]"
 		if row.selected {
 			mark = "[x]"

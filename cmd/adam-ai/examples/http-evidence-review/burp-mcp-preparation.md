@@ -1,6 +1,6 @@
 # Connect Burp Suite to Adam
 
-**Adam registers Burp; you install its extension.** The global plan adds `adam_user_burp` for PortSwigger's extension at `http://127.0.0.1:9876/mcp`. Core does not depend on it. In **Configure ecosystem**, press **I** to read this summary.
+**Adam registers Burp; you install its extension.** The global plan adds `adam_user_burp` for PortSwigger's extension at `http://127.0.0.1:9876/mcp`. Core does not depend on it.
 
 1. In Burp (Community or Professional), open **Extensions → BApp Store → MCP Server → Install**. Installing runs the extension, and its server starts enabled.
 2. In Burp's **MCP** tab, check that **Enabled** is on. Keep the default host and port, or edit the URL of the registration.
@@ -8,7 +8,7 @@
 
 | Check | What it does and does not tell you |
 | --- | --- |
-| **V** in the MCP panel | The state an already running OpenCode reports. It does not connect servers. |
+| **Check connection status** in the MCP panel | The state an already running OpenCode reports. It does not connect servers. |
 | Extension JAR detected | A file on disk, not a running server. |
 | Connected | OpenCode reached the server. It is not permission to use a tool or proof of scope. |
 

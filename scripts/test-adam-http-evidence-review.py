@@ -31,7 +31,7 @@ CASES = {
 def install_in_fixture():
     import pexpect
     with pexpect.spawn("/adam-ai", encoding="utf-8", dimensions=(48, 140), timeout=18) as ui:
-        for screen, key in (("Configure ecosystem", "1"), ("Select compatible host", "\r"),
+        for screen, key in (("Advanced setup", "2"), ("Select compatible host", "\r"),
                             ("Select installation destination", "p"), ("To choose a different project", "\r"), ("Common model:", "\r"),
                             ("Installation Plan", "\r"), ("Human approval", "y"),
                             ("Installation complete", "q")):

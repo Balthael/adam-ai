@@ -47,7 +47,7 @@ var bundleExecutables = []string{"engram", "bin/codegraph", "bin/node", "", "bin
 type fetchArchive func(context.Context, mcpArchive) (io.ReadCloser, error)
 
 func publicArchive(ctx context.Context, a mcpArchive) (io.ReadCloser, error) {
-	client := http.Client{Timeout: 90 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+	client := http.Client{Timeout: 20 * time.Minute, Transport: &http.Transport{DisableKeepAlives: true}, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		u := r.URL
 		origin, _ := url.Parse(a.url)
 		if len(via) > 4 || u.Scheme != "https" || u.User != nil || (u.Host != origin.Host && !(origin.Host == "github.com" && u.Host == "release-assets.githubusercontent.com")) {
@@ -84,7 +84,10 @@ func unpackMCP(ctx context.Context, root string, a mcpArchive, fetch fetchArchiv
 	defer f.Close()
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(src, 140<<20+1))
-	if err != nil || n > 140<<20 || fmt.Sprintf("%x", h.Sum(nil)) != a.digest {
+	if err != nil {
+		return errors.New("download interrupted; run the installation again")
+	}
+	if n > 140<<20 || fmt.Sprintf("%x", h.Sum(nil)) != a.digest {
 		return errors.New("archive integrity check failed")
 	}
 	if strings.HasSuffix(a.url, ".zip") || strings.HasSuffix(a.url, ".whl") {

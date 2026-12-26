@@ -49,8 +49,8 @@ func (m menu) context(o observation, w int) string {
 	if m.setup.review == nil {
 		switch m.cursor {
 		case 0:
-			info = append(info, text.Render("Project configuration / OpenCode"))
-		case 2:
+			info = append(info, text.Render(o.clientStatus()))
+		case 3:
 			info = append(info, text.Render("Architecture: "+o.platform.Arch), text.Render("Distribution: "+o.platform.Distribution), text.Render(o.clientStatus()))
 		}
 		return strings.Join(info, "\n")
@@ -74,6 +74,20 @@ func (m menu) context(o observation, w int) string {
 		}
 	}
 	return strings.Join(info, "\n")
+}
+
+func (m menu) hints(w int) string {
+	if m.setup.review != nil {
+		return hints(w, m.page != 0)
+	}
+	full, short := "↑↓ move • enter select", "↑↓ enter"
+	if m.page != 0 {
+		full, short = "↑↓ scroll • esc back", "↑↓ esc"
+	}
+	if lg.Width(full) > w {
+		full = short
+	}
+	return subtle.Render(full)
 }
 
 func hints(w int, detail bool) string {
@@ -203,5 +217,5 @@ func (m menu) view(o observation, w, h int) string {
 	if rich {
 		sep = "\n\n"
 	}
-	return strings.Join([]string{header, body, hints(w, m.page != 0)}, sep)
+	return strings.Join([]string{header, body, m.hints(w)}, sep)
 }

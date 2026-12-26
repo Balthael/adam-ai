@@ -539,9 +539,9 @@ def outside(opencode, adam, out, previous=None, *, long=False, references=False,
             assert changed >= 3, "Approval and receipt screenshots differ by less than three text rows"
 
     def configure(*, toggle=None, cancel_first=False, prior=False):
-        wait("Configure ecosystem")
+        wait("Advanced setup")
         for cancel in ([True, False] if cancel_first else [False]):
-            send("1", "Select compatible host")
+            send("2", "Select compatible host")
             if prior:
                 send("\r", "To choose a different project")
             else:
@@ -556,7 +556,7 @@ def outside(opencode, adam, out, previous=None, *, long=False, references=False,
             send("\r", "Installation Plan")
             send("\r", "Human approval")
             send("n", "Nothing changed.")
-            send("b", "Configure ecosystem")
+            send("b", "Advanced setup")
         send("\r", "Installation Plan")
         send("\r", "Human approval")
         send("y", "Installation complete")
@@ -738,7 +738,7 @@ def outside(opencode, adam, out, previous=None, *, long=False, references=False,
         check(1, 1)
         send("\x1b")
         send("fixture-after\r", "Result after.")
-        palette("Exit", "Configure ecosystem")
+        palette("Exit", "Advanced setup")
         if native_ready:
             configure()
             configure(toggle="ON")
@@ -749,11 +749,11 @@ def outside(opencode, adam, out, previous=None, *, long=False, references=False,
             assert local_receipt() == receipt
             capture("06-disabled-local")
             send("\x1b")
-            palette("Exit", "Configure ecosystem")
+            palette("Exit", "Advanced setup")
         elif references:
             configure(toggle="OFF")
-            wait("Configure ecosystem")
-        send("2", "Select compatible host")
+            wait("Advanced setup")
+        send("3", "Select compatible host")
         send("\r", "Select installation destination")
         send("p", "To choose a different project")
         send("\r", "All required managed files verified.")

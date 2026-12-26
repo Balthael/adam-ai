@@ -109,7 +109,7 @@ if [[ $action != 'Ya instalado' ]]; then
 fi
 printf '%s: Adam-AI %s en %s\n' "$action" "$version" "$target"
 # This clone is not the operator's project, so its permissions are not checked here.
-printf '%s\n' 'Crea cada proyecto con «mkdir -m 700 RUTA»: Adam rechaza los que permiten escritura de grupo.'
+printf '%s\n' 'Siguiente paso: entra en la carpeta de tu proyecto, ejecuta adam-ai y elige «Start installation».'
 case ":${PATH:-}:" in
     *":$bin:"*) if [[ $(command -v adam-ai || :) != "$target" ]]; then
         printf 'Otro adam-ai tiene prioridad en PATH. Usa %s o antepón ~/.local/bin a PATH.\n' "$target"

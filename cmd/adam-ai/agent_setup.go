@@ -12,10 +12,13 @@ import (
 )
 
 type agentSetup struct {
+	fresh             func() *agentSetup // independent destination state for the guided installation
+	permissions       func(project bool, approved []string) ([]string, error)
 	openMCP           func() (*mcpPanel, error)
 	openUserMCP       func() (*mcpPanel, error)
 	mcpNotice         string
 	workspace, memory string
+	home              string
 	read              func() (routing.Preferences, error)
 	review            func(routing.Preferences, bool) (setupPlan, error)
 	catalog           func() ([]string, error)
@@ -121,7 +124,7 @@ func (f *setupFlow) coreHome() {
 		if a.userScope {
 			location, references = "User: "+a.workspace, "User MCP: Engram, CodeGraph, Playwright, Burp, Interactsh (enabled; only Adam, asking per call)."
 		}
-		f.show("core-start", "Configure ecosystem  /  Adam-AI Core", "Host: OpenCode V2  /  "+location,
+		f.show("core-start", "Advanced setup  /  Adam-AI Core", "Host: OpenCode V2  /  "+location,
 			"Common model: "+label(a.cfg.Common, "Host default"),
 			fmt.Sprintf("Phase overrides: %d  /  other phases inherit", len(a.cfg.Overrides)),
 			references,
@@ -306,7 +309,11 @@ func (f *setupFlow) corePlan(p setupPlan, remove, confirm bool) {
 	screen := "plan"
 	if confirm {
 		screen = "confirm"
-		title += "  /  Human approval"
+		if a.selectProject == nil {
+			title += "  /  Human approval"
+		} else {
+			title = "Human approval  /  " + title
+		}
 	}
 	private := "Private: Analyst and Reviewer. Only the approved recipient is loaded."
 	memory := "Memory: " + a.memory + ". No new MCP server."
@@ -369,7 +376,11 @@ func (f *setupFlow) corePlan(p setupPlan, remove, confirm bool) {
 		}
 	}
 	if confirm {
-		f.lines = append(f.lines, "Press Y to approve only this plan.")
+		approve := "Press Y to approve only this plan."
+		if f.product() {
+			approve = "Choose Install or Confirm to approve only this plan."
+		}
+		f.lines = append(f.lines, approve)
 	}
 	f.plan = p
 	f.remove = remove
@@ -394,7 +405,7 @@ func (f *setupFlow) coreKey(key string) bool {
 	if a == nil || f.expanded {
 		return false
 	}
-	if f.mcpKey(key) {
+	if f.wizardKey(key) || f.mcpKey(key) {
 		return true
 	}
 	switch f.screen {

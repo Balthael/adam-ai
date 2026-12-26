@@ -114,8 +114,12 @@ func (f setupFlow) footer(width int) string {
 	return strings.Join(append(rows, line), "\n")
 }
 func (m menu) setupRows(width, height int) ([]string, int) {
+	return m.bodyRows(width, height, m.footer(max(1, min(width, 96)), height))
+}
+
+func (m menu) bodyRows(width, height int, footer string) ([]string, int) {
 	width = max(1, min(width, 96))
-	room := height - 1 - lg.Height(m.setup.footer(width))
+	room := height - 1 - lg.Height(footer)
 	if height < 6 {
 		room++
 	} // omit the brand line, not the actions
@@ -135,6 +139,12 @@ func (m menu) setupRows(width, height int) ([]string, int) {
 			s = title
 		case strings.Contains(line, "Engagement Intake  /  Skill"):
 			s = text.Bold(true)
+		case strings.HasPrefix(line, "✓") || strings.HasPrefix(line, "█"):
+			s = positive
+		case strings.HasPrefix(line, "✗"):
+			s = blocked
+		case line == "Next steps":
+			s = title
 		case line == "Conflict: none":
 			s = positive
 		case strings.HasPrefix(line, "Conflict:") || strings.HasPrefix(line, "Failed:"):
@@ -163,18 +173,33 @@ func (m menu) confirmationFits(w, h int) bool {
 	return len(rows) <= room
 }
 
+// confirmationSeen lets a product plan be read in parts: it is approvable once
+// its last row has been on screen. The laboratory still requires one frame.
+func (m menu) confirmationSeen() bool {
+	if !m.setup.product() {
+		return m.confirmationFits(m.width, m.height)
+	}
+	return m.width >= 17 && m.height >= 4 && !m.setup.expanded && m.setup.plan.conflict == "" && !m.unread(m.setup.choices())
+}
+
 func (m menu) setupView(w, h int) string {
-	if m.setup.screen == "confirm" && !m.setup.expanded && !m.confirmationFits(w, h) {
+	if !m.setup.product() && m.setup.screen == "confirm" && !m.setup.expanded && !m.confirmationFits(w, h) {
 		return warning.Render("Resize to confirm") + "\n" + strings.Join(layout.Wrap("D Details  N Cancel", w, lg.Width), "\n")
 	}
 	header := title.Render("ADAM-AI") + "  /  " + subtle.Render("PROJECT SETUP")
 	if w < 30 {
 		header = title.Render("ADAM-AI / SETUP")
 	}
-	footer := m.setup.footer(w)
+	if strings.HasPrefix(m.setup.screen, "wiz-") {
+		header = title.Render("ADAM-AI") + "  /  " + subtle.Render("INSTALLATION")
+	}
+	footer := m.footer(w, h)
 	rows, room := m.setupRows(w, h)
 	if len(rows) > room && !m.setup.expanded && h >= 6 {
 		hint := subtle.Render("↑↓ Scroll")
+		if m.setup.product() {
+			hint = subtle.Render("PgUp/PgDn Scroll")
+		}
 		if lg.Width(header)+2+lg.Width(hint) <= w {
 			header += "  " + hint
 		} else {

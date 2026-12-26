@@ -20,16 +20,15 @@ def inside():
     print(subprocess.check_output(["/opencode", "--version"], text=True).strip())
     with pexpect.spawn("/adam-ai", cwd="/fixture-home", encoding="utf-8",
                        dimensions=(52, 145), timeout=15) as ui:
-        for text, key in (("Configure ecosystem", "1"), ("Select compatible host", "\r"),
+        for text, key in (("Advanced setup", "2"), ("Select compatible host", "\r"),
                           ("Global (current user)", "\r"), ("Common model:", "t")):
             ui.expect_exact(text)
             ui.send(key)
         ui.expect_exact("User MCP integrations")
         for index in range(5):
             ui.send(" ")
-            if index < 4:
-                ui.send("\x1b[B")
-        ui.send("\r")
+            ui.send("\x1b[B")
+        ui.send("\r")  # Continue, below the five servers.
         for text, key in (("Installation Plan", "\r"), ("Human approval", "y"), ("Installation complete", "q")):
             ui.expect_exact(text)
             ui.send(key)

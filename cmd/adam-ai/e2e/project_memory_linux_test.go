@@ -69,7 +69,7 @@ func newNativeReferenceFixture(t *testing.T, projects ...string) nativeReference
 func (f nativeReferenceFixture) setup(t *testing.T, dir, menu string) (func(string, string) string, func()) {
 	t.Helper()
 	step, wait := launchProjectConfigurator(t, f.bin, dir, append(append([]string{}, f.env...), "TERM=xterm-256color"), 96, 50)
-	step("", "Configure ecosystem")
+	step("", "Advanced setup")
 	step(menu, "Select compatible host")
 	step("\r", "Select installation destination")
 	step("p", "To choose a different project")
@@ -78,7 +78,7 @@ func (f nativeReferenceFixture) setup(t *testing.T, dir, menu string) (func(stri
 
 func (f nativeReferenceFixture) configure(t *testing.T, dir, before, after, result string) {
 	t.Helper()
-	step, wait := f.setup(t, dir, "1")
+	step, wait := f.setup(t, dir, "2")
 	step("\r", "Engram references: "+before)
 	if before != after {
 		step("e", after[len(after)-1:])

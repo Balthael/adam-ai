@@ -42,8 +42,8 @@ def capture(binary, output):
             (output / (name + ".txt")).write_text(text.rstrip() + "\n")
 
         try:
-            save("01-configurator", ("Configure ecosystem", "Manage installation", "Advanced diagnostics", "Quit"))
-            term.feed_child(b"3")
+            save("01-configurator", ("Start installation", "Advanced setup", "Manage installation", "Advanced diagnostics", "Quit"))
+            term.feed_child(b"4")
             save("02-diagnostics", ("Architecture:", "Distribution:", "Passive observation only"))
         finally:
             term.feed_child(b"q")
