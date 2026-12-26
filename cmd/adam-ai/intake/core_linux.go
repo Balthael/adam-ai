@@ -126,7 +126,7 @@ func (s Site) coreSites(cfg CoreConfig) ([]Site, error) {
 	adapter := map[model.ComponentID]resource{}
 	var adapterIDs []model.ComponentID
 	if s.production() {
-		adapters := httpReviewResources()
+		adapters := append(httpReviewResources(), webSkillResources()...)
 		if s.project {
 			adapters = append(documentResources(), adapters...)
 		}
@@ -168,11 +168,11 @@ func (s Site) coreSites(cfg CoreConfig) ([]Site, error) {
 				selected.resource.workDrafts = selected.resource.documentProposal
 				selected.resource.description = reviewDescription
 				selected.resource.agent.Objective = reviewObjective
-				selected.resource.body = projectReviewBody()
+				selected.resource.body = projectReviewBody() + "\n" + webInstructions
 				if s.userRoot != "" {
-					selected.resource.body = userReviewInstructions + "\n" + defensiveReview + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions
+					selected.resource.body = userReviewBody() + "\n" + webInstructions
 				}
-				selected.resource.agent.Skills = append(slices.Clone(projectSkillIDs[:]), httpTransportID, cookieReviewID)
+				selected.resource.agent.Skills = productionSkillIDs()
 			}
 		}
 		if err != nil {
@@ -405,7 +405,7 @@ func (p CorePlan) planLines() []string {
 		lines = append(lines, phase+": "+modelLabel(cfg.modelFor(phase)))
 	}
 	if p.user {
-		lines = append(lines, "User installation. Only Adam's agent declares a model and can request its seven documentary skills.",
+		lines = append(lines, "User installation. Only Adam's agent declares a model and can request its documentary and web skills.",
 			"No global instructions, document plugin, Engram access or changes to the host default. Project data stays separate.")
 	} else if p.project {
 		lines = append(lines, "Orchestration is a declared agent preference, not a session model change. No phase dispatch.",

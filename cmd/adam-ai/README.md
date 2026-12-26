@@ -231,8 +231,8 @@ switch an existing session's model; the other phases do not dispatch work.
 
 | Location | Contents |
 | --- | --- |
-| `.opencode/agents/adam-orchestrator.md` | One primary agent; deny all tools except the inert document proposal and native `skill` for five base and two HTTP IDs |
-| `.opencode/skills/` | Five Core procedures, HTTP Transport Review and Cookie Attribute Review |
+| `.opencode/agents/adam-orchestrator.md` | One primary agent; deny all tools except the inert document proposal, native `skill` for five base, two HTTP and ten web IDs, and the approved MCP and `adam-work/` rules |
+| `.opencode/skills/` | Five Core procedures, HTTP Transport Review, Cookie Attribute Review and the ten [web testing skills](#web-testing-skills) |
 | `.opencode/commands/adam-review-http-evidence.md` | Optional chat shortcut for the same managed HTTP evidence workflow |
 | `.opencode/plugins/adam-document/` | Project-only proposal registration and local operator dialogs |
 | `$XDG_STATE_HOME/adam-ai/projects/<path-hash>/` | Private preferences, helper binding, and ownership receipts for this absolute project path (`XDG_STATE_HOME` defaults to `$HOME/.local/state`) |
@@ -319,6 +319,33 @@ Try: "Open http://testfire.net in the browser, show me the login form and sign i
 **Interactsh.** ProjectDiscovery publishes no MCP server. This one runs sandboxed without your project, profile or HOME, but it has internet access and can reach services on your loopback address and abstract Unix sockets. Callbacks go through a random public `oast.*` server, whose operator can see them. To use yours, export `INTERACTSH_SERVER` and `INTERACTSH_TOKEN` before starting OpenCode. The server accepts another hostname as a call argument and would send it the same token: check the `server` value before approving `create_session`.
 
 **Updating.** An unedited registration from v0.1.3 to v0.1.6-preview.1 is enabled and its hard policy replaced. An edited registration, or one you disable later, is preserved. Update Core too: the new definition gives Adam the rules. Engram, CodeGraph and Playwright use the active project and refuse one with unsafe directory permissions; run `adam-ai --check-mcp-workspace` there.
+
+## Web testing skills
+
+Ask Adam to test a web application you are authorized to assess, in ordinary language. It loads `adam-web-assessment`, plans the work and calls one specialist at a time.
+
+| Skill | Covers |
+|---|---|
+| `adam-web-assessment` | Scope, order, proof, coverage and report |
+| `adam-web-recon` | Entry points, roles, technology, scripts |
+| `adam-web-authentication` | Login, recovery, MFA, sessions |
+| `adam-web-token-review` | JWT, OAuth, OIDC, SAML |
+| `adam-web-access-control` | IDOR, privilege escalation, tenants, mass assignment |
+| `adam-web-injection` | SQL, NoSQL, commands, templates, XML, paths, deserialization |
+| `adam-web-server-side` | SSRF, uploads, caches, proxies, Host header |
+| `adam-web-client-side` | XSS, CSRF, CORS, clickjacking, `postMessage`, redirects |
+| `adam-web-business-logic` | Prices, limits, workflows, races |
+| `adam-web-configuration` | Exposed panels, debug, headers, methods, components |
+
+**Three levels.** Naming the target covers observing it and sending single harmless requests that tell vulnerable from safe. Demonstrating impact, such as reading a value through an injection or touching another person's record, needs your explicit yes to that effect. Denial of service, volume guessing and changes to data that is not a test record are out unless you instruct them. OpenCode still asks before every tool call.
+
+**Accounts.** Two test accounts of the same role and one of a higher role unlock the most serious tests. Log in yourself in the visible window: Adam keeps each account in its own isolated browser context and sends most requests without seeing the cookies. Requests that need exact bytes go through Burp, where Adam does see the values you or the history provide.
+
+**Volume stays with you.** Adam has no scanner or shell. For wordlists, fuzzing and parallel requests it prepares the request in Burp Repeater or Intruder and tells you what to run and when to stop.
+
+**What it does not prove.** A completed run is not a certification: Adam reports what it tested, what it did not and why. The procedures were checked for loading, routing and tool names on OpenCode 2.4.3; the quality of an assessment depends on the model and needs a test on your own lab.
+
+Try, with Burp open: "Haz una prueba de seguridad web de http://testfire.net, que es una web de pruebas pública de IBM. Cuentas: jsmith / demo1234 y admin / admin. Empieza por el mapa y propón las cinco hipótesis más prometedoras."
 
 ## Project MCP integrations
 

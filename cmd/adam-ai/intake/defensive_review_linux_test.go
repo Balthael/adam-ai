@@ -35,7 +35,7 @@ func TestDefensiveReviewDelivery(t *testing.T) {
 				reads, edits = 1, 2
 			}
 			if !ok || strings.Count(header, `"action":"read"`) != reads || strings.Count(header, `"action":"edit"`) != edits ||
-				mode == "project" && !strings.Contains(header, work) || strings.Count(header, `"action":"skill"`) != 7 {
+				mode == "project" && !strings.Contains(header, work) || strings.Count(header, `"action":"skill"`) != 17 {
 				t.Fatal("changed production permissions")
 			}
 			for _, mark := range []string{"one grouped question", "confirmed in this session", "not evidence of a call", "audit_event.py", "source inspection only",

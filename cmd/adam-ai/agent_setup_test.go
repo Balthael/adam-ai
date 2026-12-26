@@ -102,7 +102,7 @@ func TestCorePlanDisclosesProjectSkillAccess(t *testing.T) {
 				text := strings.Join(f.lines, "\n")
 				if strings.Contains(text, "Scope Handling") != project ||
 					strings.Contains(text, "No tools or free delegation.") == project ||
-					(project && !remove && (!strings.Contains(text, "skill (five Core + two HTTP IDs only)") ||
+					(project && !remove && (!strings.Contains(text, "skill (five Core + two HTTP + ten web IDs only)") ||
 						!strings.Contains(text, "/adam-review-http-evidence") ||
 						!strings.Contains(text, "document proposals only"))) ||
 					(project && remove && !strings.Contains(text, "Removal grants no tools")) {

@@ -11,25 +11,29 @@ import (
 // The exact MCP rules of both production definitions, last in the list.
 const mcpAskRules = `,{"action":"adam_user_engram_*","resource":"*","effect":"ask"},{"action":"adam_user_codegraph_*","resource":"*","effect":"ask"},{"action":"adam_user_playwright_*","resource":"*","effect":"ask"},{"action":"adam_user_burp_*","resource":"*","effect":"ask"},{"action":"adam_user_interactsh_*","resource":"*","effect":"ask"},{"action":"adam_engram_*","resource":"*","effect":"ask"},{"action":"adam_codegraph_*","resource":"*","effect":"ask"},{"action":"adam_playwright_*","resource":"*","effect":"ask"},{"action":"adam_*_browser_run_code_unsafe","resource":"*","effect":"deny"}`
 
-// Definitions measured on the v0.1.6-preview.1 and v0.1.6-preview.3 tags must
-// be recognized and receive the current MCP rules and wording; withdrawal must
+// Definitions measured on the v0.1.6-preview.1, .3 and .4 tags must be
+// recognized and receive the current MCP rules, wording and web skills; withdrawal must
 // recognize them too.
 func TestReleasedDefinitionsUpgradeToMCPTools(t *testing.T) {
 	for _, tc := range []struct {
 		mode, model, want string
-		mcp               bool
+		mcp               string
 	}{
-		{"user", "", "589133fc7fbe59be046ca2dcf25778a0046aba8291ecbb367c51de7ec2b9ee74", false},
-		{"user", "fixture/prior#low", "6e6086d3c41ad317f84adc1bf098ff2c21b81bc0b20f19ad80a02ad7f28d525c", false},
-		{"project", "", "f04d32f46766301956c0adcf605bb75f4a4d17c4055078b5421537b68894a240", false},
-		{"project", "fixture/prior#low", "ebfb4d8b69f1f53e446474c6c37057d977dd10c8cf4e14b887302fd5bfc29c76", false},
-		{"user", "", "7adefb6025d22289be78337bfb00beea1aad09b3ef6e7d7b13165b525a175e87", true},
-		{"user", "fixture/prior#low", "23105be7db04eacab63c0eda84ed9bcd2c143b54cac0a8c61058c995fd01c54b", true},
-		{"project", "", "b7c53d1379aa4adf526a6a7bd5801ce188dc21bacc577ee7c00dfaaca469f956", true},
-		{"project", "fixture/prior#low", "d76f56beb0614babce4c69e47ef733e1186c5218e11cc003312a8ee712da7aea", true},
+		{"user", "", "589133fc7fbe59be046ca2dcf25778a0046aba8291ecbb367c51de7ec2b9ee74", ""},
+		{"user", "fixture/prior#low", "6e6086d3c41ad317f84adc1bf098ff2c21b81bc0b20f19ad80a02ad7f28d525c", ""},
+		{"project", "", "f04d32f46766301956c0adcf605bb75f4a4d17c4055078b5421537b68894a240", ""},
+		{"project", "fixture/prior#low", "ebfb4d8b69f1f53e446474c6c37057d977dd10c8cf4e14b887302fd5bfc29c76", ""},
+		{"user", "", "7adefb6025d22289be78337bfb00beea1aad09b3ef6e7d7b13165b525a175e87", "preview.3"},
+		{"user", "fixture/prior#low", "23105be7db04eacab63c0eda84ed9bcd2c143b54cac0a8c61058c995fd01c54b", "preview.3"},
+		{"project", "", "b7c53d1379aa4adf526a6a7bd5801ce188dc21bacc577ee7c00dfaaca469f956", "preview.3"},
+		{"project", "fixture/prior#low", "d76f56beb0614babce4c69e47ef733e1186c5218e11cc003312a8ee712da7aea", "preview.3"},
+		{"user", "", "6f4861ec5ecec16f67cd8db1384ab2abba964af2151ed116a4bfceb5aa6394e1", "preview.4"},
+		{"user", "fixture/prior#low", "f938ce83db73f313e93baccc0d8bbeba210ca2260b492596a8900a27d88fa673", "preview.4"},
+		{"project", "", "4bf1633759225ffe95c0b8e6ce4946572f5bf552b87968d0581be091f84c38a2", "preview.4"},
+		{"project", "fixture/prior#low", "a40f0cff95b21f2398a04f019be1c12b6a4b2d0f2fb9637cbc6f06a53e0e207c", "preview.4"},
 	} {
 		for _, remove := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/%s/mcp=%v/remove=%v", tc.mode, tc.model, tc.mcp, remove), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/%s/mcp=%s/remove=%v", tc.mode, tc.model, tc.mcp, remove), func(t *testing.T) {
 				lab := labSite(t)
 				s, err := NewUserSite(lab.home, "", "")
 				if tc.mode == "project" {
@@ -49,7 +53,11 @@ func TestReleasedDefinitionsUpgradeToMCPTools(t *testing.T) {
 						current, released = x, x
 					}
 				}
-				released.resource.mcpTools, released.resource.mcpToolsV0163 = tc.mcp, tc.mcp
+				released.resource.mcpTools, released.resource.mcpToolsV0163 = tc.mcp != "", tc.mcp == "preview.3"
+				released.resource.agent.Skills, released.resource.body = documentarySkillIDs(), userReviewBody()
+				if tc.mode == "project" {
+					released.resource.body = projectReviewBody()
+				}
 				if got := fmt.Sprintf("%x", sha256.Sum256([]byte(released.resource.content(tc.model)))); got != tc.want {
 					t.Fatalf("not the released definition: %s", got)
 				}
@@ -67,7 +75,7 @@ func TestReleasedDefinitionsUpgradeToMCPTools(t *testing.T) {
 				}
 				header, body, _ := strings.Cut(string(b), "\n---\n")
 				if !strings.Contains(header, mcpAskRules+"]") || !strings.Contains(body, "waits for the operator's approval") ||
-					!strings.Contains(body, "that request is the confirmation") || strings.Contains(body, "isolated browser") {
+					!strings.Contains(body, "that request is the confirmation") || !strings.Contains(body, "`adam-web-assessment`") || strings.Contains(body, "isolated browser") {
 					t.Fatal("missing MCP rules or instructions")
 				}
 				if again := corePreview(t, s, cfg, false); !again.Verified || again.Changes() {

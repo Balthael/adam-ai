@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -78,7 +79,7 @@ func TestU10RetestDraftUpgrade(t *testing.T) {
 	def, err := os.ReadFile(old.target())
 	if err != nil || !strings.Contains(string(def), `model: "fixture/common"`) ||
 		!strings.Contains(string(def), "Retest assessment and finding draft") ||
-		strings.Count(string(def), `"action":"skill"`) != 7 {
+		strings.Count(string(def), `"action":"skill"`) != 17 {
 		t.Fatal("upgrade lost model, retest contract or skill permissions")
 	}
 	if settled := corePreview(t, s, cfg, false); !settled.Verified || settled.Changes() {
@@ -139,9 +140,13 @@ Use the HTTP evidence review workflow in your project instructions. Ask for any 
 	// v0.1.6 adds exactly the adam-work ask rules after the inert proposal.
 	proposal := `{"action":"adam_propose_document","resource":"proposal","effect":"allow"}`
 	front = strings.Replace(front, proposal, proposal+`,{"action":"read","resource":"adam-work/*","effect":"ask"},{"action":"edit","resource":"adam-work/*","effect":"ask"},{"action":"edit","resource":"adam-work/resume/*","effect":"deny"}`, 1)
-	front = strings.Replace(front, "}]", "}"+mcpAskRules+"]", 1)
+	web := ""
+	for _, id := range testWebSkillIDs {
+		web += `,{"action":"skill","resource":"` + id + `","effect":"allow"}`
+	}
+	front = strings.Replace(front, "}]", "}"+web+mcpAskRules+"]", 1)
 	if err != nil || !strings.HasPrefix(string(def), front+"\n---\n") || string(def) == prior {
-		t.Fatal("expected an updated contract with the prior permissions plus the adam-work and MCP rules")
+		t.Fatal("expected an updated contract with the prior permissions plus the adam-work, web skill and MCP rules")
 	}
 	if b, err := os.ReadFile(shortcut.target()); err != nil || string(b) != httpReviewCommand {
 		t.Fatal("accepted shortcut did not upgrade")
@@ -235,8 +240,8 @@ func TestU10ManagedHTTPWorkflow(t *testing.T) {
 					t.Fatal("managed shortcut not installed")
 				}
 				def, err := os.ReadFile(primary)
-				if err != nil || strings.Count(string(def), `"action":"skill"`) != 7 {
-					t.Fatal("expected seven exact skill permissions")
+				if err != nil || strings.Count(string(def), `"action":"skill"`) != 17 {
+					t.Fatal("expected seventeen exact skill permissions")
 				}
 				for _, id := range []string{"adam-http-transport-review", "adam-cookie-attribute-review"} {
 					b, err := os.ReadFile(s.workspace + "/.opencode/skills/" + id + "/SKILL.md")
@@ -275,6 +280,7 @@ func TestU10SpecialistsRequireProjectPrimary(t *testing.T) {
 	}
 	const allow = `{"action":"skill","resource":"%s","effect":"allow"}`
 	ids := []string{"adam-engagement-intake", "adam-scope-handling", "adam-evidence-handling", "adam-hypothesis-handling", "adam-finding-review", "adam-http-transport-review", "adam-cookie-attribute-review"}
+	ids = append(ids, testWebSkillIDs...)
 	var rules []string
 	for _, id := range ids {
 		rules = append(rules, fmt.Sprintf(allow, id))
@@ -286,13 +292,13 @@ func TestU10SpecialistsRequireProjectPrimary(t *testing.T) {
 		}
 		for _, entry := range resources {
 			r := entry.resource
-			if !site.project && (r.id == httpReviewID || r.id == httpTransportID || r.id == cookieReviewID) {
+			if !site.project && (r.id == httpReviewID || r.id == httpTransportID || r.id == cookieReviewID || slices.Contains(testWebSkillIDs, r.id)) {
 				t.Fatalf("%s leaked into the laboratory", r.id)
 			}
 			def := r.content("")
 			if site.project && r.id == "adam-orchestrator" {
 				if strings.Count(def, `"action":"skill"`) != len(ids) || !strings.Contains(def, strings.Join(rules, ",")) {
-					t.Fatal("expected the seven exact project skill exceptions in order")
+					t.Fatal("expected the exact project skill exceptions in order")
 				}
 			} else if strings.Contains(def, `"action":"skill"`) {
 				t.Fatalf("unexpected skill permission in %s", r.id)

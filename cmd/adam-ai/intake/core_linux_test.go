@@ -172,8 +172,8 @@ func oldWithProjectContract(model string, s Site) string {
 	s.resource.contextualSkills = true
 	s.resource.workDrafts = true // v0.1.6 adam-work drafts
 	s.resource.mcpTools = true
-	s.resource.agent.Skills = append([]string{"adam-engagement-intake", "adam-scope-handling", "adam-evidence-handling", "adam-hypothesis-handling", "adam-finding-review"}, httpTransportID, cookieReviewID)
-	s.resource.body = projectReviewBody()
+	s.resource.agent.Skills = append([]string{"adam-engagement-intake", "adam-scope-handling", "adam-evidence-handling", "adam-hypothesis-handling", "adam-finding-review", httpTransportID, cookieReviewID}, testWebSkillIDs...)
+	s.resource.body = projectReviewBody() + "\n" + webInstructions
 	return s.resource.content(model)
 }
 
@@ -204,7 +204,7 @@ func TestProjectFiveSkillPolicyUpgradeAndWithdrawal(t *testing.T) {
 			if !remove {
 				b, err := os.ReadFile(old.target())
 				if err != nil || !strings.Contains(string(b), `model: "fixture/prior#low"`) ||
-					strings.Count(string(b), `"action":"skill"`) != 7 {
+					strings.Count(string(b), `"action":"skill"`) != 17 {
 					t.Fatalf("updated generation missing model or skill rules: %v", err)
 				}
 				coreApply(t, s, corePreview(t, s, CoreConfig{}, true))
