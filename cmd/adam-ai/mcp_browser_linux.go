@@ -6,29 +6,73 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // browserPace slows each action, in milliseconds, so that a person can follow
 // it on screen.
 const browserPace = `{"browser":{"launchOptions":{"slowMo":300}}}`
 
-var localDisplay = regexp.MustCompile(`^:([0-9]{1,5})(\.[0-9]{1,3})?$`)
+var (
+	localDisplay = regexp.MustCompile(`^:([0-9]{1,5})(\.[0-9]{1,3})?$`)
+	displayFile  = regexp.MustCompile(`^X([0-9]{1,5})$`)
+	x11Sockets   = "/tmp/.X11-unix" // replaced by tests
+)
 
 // desktopArguments exposes the operator's local X display, which Wayland
-// desktops also offer. It returns nil when there is none: the browser then
-// runs without a window.
+// desktops also offer. DISPLAY comes first. A remote shell has none, so Adam
+// then looks for a local desktop whose cookie this account holds. It returns
+// nil when there is no usable display: the browser runs without a window.
 func desktopArguments(home string) []string {
-	m := localDisplay.FindStringSubmatch(os.Getenv("DISPLAY"))
-	if m == nil {
-		return nil
+	until := time.Now().Add(displaySearch)
+	authorities := []string{filepath.Join(home, ".Xauthority")}
+	if a := os.Getenv("XAUTHORITY"); a != "" {
+		authorities = slices.Insert(authorities, 0, a)
 	}
-	socket := "/tmp/.X11-unix/X" + m[1]
-	args := []string{"--ro-bind", socket, socket, "--setenv", "DISPLAY", m[0]}
-	authority := os.Getenv("XAUTHORITY")
-	if authority == "" {
-		authority = filepath.Join(home, ".Xauthority")
+	var numbers []int
+	if m := localDisplay.FindStringSubmatch(os.Getenv("DISPLAY")); m != nil {
+		if args := displayArguments(m[1], m[0], authorities[0], false, until); args != nil {
+			return args
+		}
+		n, _ := strconv.Atoi(m[1])
+		numbers = append(numbers, n) // Its cookie may be in another file.
 	}
+	if dir := os.Getenv("XDG_RUNTIME_DIR"); filepath.IsAbs(dir) {
+		// Where GDM, GNOME and KDE keep the cookie of a graphical session.
+		for _, pattern := range []string{"gdm/Xauthority", ".mutter-Xwaylandauth.*", "xauth_*"} {
+			found, _ := filepath.Glob(filepath.Join(dir, pattern))
+			authorities = append(authorities, found...)
+		}
+	}
+	entries, _ := os.ReadDir(x11Sockets)
+	var others []int
+	for _, entry := range entries {
+		if m := displayFile.FindStringSubmatch(entry.Name()); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			others = append(others, n)
+		}
+	}
+	slices.Sort(others)
+	for _, n := range append(numbers, others...) {
+		for _, authority := range authorities {
+			if args := displayArguments(strconv.Itoa(n), ":"+strconv.Itoa(n), authority, true, until); args != nil {
+				return args
+			}
+		}
+	}
+	return nil
+}
+
+// displayArguments checks one display with one authority file. A stale socket
+// or a wrong cookie would stop the browser from starting. A display that Adam
+// found by itself could be someone else's, so found adds stricter checks.
+func displayArguments(number, display, authority string, found bool, until time.Time) []string {
+	socket := filepath.Join(x11Sockets, "X"+number)
+	args := []string{"--ro-bind", socket, "/tmp/.X11-unix/X" + number, "--setenv", "DISPLAY", display}
 	var cookies []byte
 	if real, err := filepath.EvalSymlinks(authority); err == nil && filepath.IsAbs(authority) {
 		if st, err := os.Stat(real); err == nil && st.Mode().IsRegular() && st.Size() < 1<<20 {
@@ -37,32 +81,85 @@ func desktopArguments(home string) []string {
 			}
 		}
 	}
-	// A stale socket or a wrong cookie would stop the browser from starting.
-	if !displayAccepts(socket, m[1], cookies) {
+	name, cookie := displayCookie(cookies, number)
+	if found && name == "" || !displayAccepts(socket, name, cookie, found, until) {
 		return nil
 	}
 	return args
 }
 
-// displayAccepts performs only the X11 connection setup, with the cookie that
-// the browser would choose, and disconnects.
-func displayAccepts(socket, number string, authority []byte) bool {
-	c, err := net.DialTimeout("unix", socket, 2*time.Second)
-	if err != nil {
+// displaySearch limits the whole search: servers must start promptly.
+const displaySearch = 3 * time.Second
+
+// displayAccepts performs the X11 connection setup with the cookie that the
+// browser would choose. For a found display it also requires a real socket
+// served by root or by this account, with access control turned on.
+func displayAccepts(socket, name, cookie string, found bool, until time.Time) bool {
+	st, err := os.Lstat(socket)
+	if err != nil || found && st.Mode().Type() != os.ModeSocket {
+		return false
+	}
+	c, server := dialDisplay(socket, until)
+	if c == nil {
 		return false
 	}
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(2 * time.Second))
-	name, data := displayCookie(authority, number)
+	if found && server.Uid != 0 && server.Uid != uint32(os.Geteuid()) {
+		return false
+	}
+	// X clients try the abstract socket first: it must be the same server.
+	if a, abstract := dialDisplay("@"+socket, until); a != nil {
+		a.Close()
+		if abstract.Pid != server.Pid {
+			return false
+		}
+	}
 	pad := func(b []byte) []byte { return append(b, make([]byte, (4-len(b)%4)%4)...) }
-	hello := []byte{'l', 0, 11, 0, 0, 0, byte(len(name)), 0, byte(len(data)), 0, 0, 0}
-	hello = append(append(hello, pad([]byte(name))...), pad([]byte(data))...)
+	hello := []byte{'l', 0, 11, 0, 0, 0, byte(len(name)), 0, byte(len(cookie)), 0, 0, 0}
+	hello = append(append(hello, pad([]byte(name))...), pad([]byte(cookie))...)
 	if _, err := c.Write(hello); err != nil {
 		return false
 	}
-	reply := make([]byte, 1)
+	head := make([]byte, 8)
+	if _, err := io.ReadFull(c, head); err != nil || head[0] != 1 {
+		return false
+	}
+	if !found {
+		return true
+	}
+	if _, err := io.CopyN(io.Discard, c, 4*(int64(head[6])|int64(head[7])<<8)); err != nil {
+		return false
+	}
+	const listHosts = 110
+	if _, err := c.Write([]byte{listHosts, 0, 1, 0}); err != nil {
+		return false
+	}
+	reply := make([]byte, 32)
 	_, err = io.ReadFull(c, reply)
-	return err == nil && reply[0] == 1
+	return err == nil && reply[0] == 1 && reply[1] == 1 // 0: open to anyone.
+}
+
+func dialDisplay(socket string, until time.Time) (net.Conn, unix.Ucred) {
+	limit := time.Now().Add(time.Second)
+	if until.Before(limit) {
+		limit = until
+	}
+	d := net.Dialer{Deadline: limit}
+	c, err := d.Dial("unix", socket)
+	if err != nil {
+		return nil, unix.Ucred{}
+	}
+	_ = c.SetDeadline(limit)
+	raw, err := c.(*net.UnixConn).SyscallConn()
+	var peer *unix.Ucred
+	if err == nil {
+		_ = raw.Control(func(fd uintptr) { peer, err = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED) })
+	}
+	if err != nil || peer == nil {
+		c.Close()
+		return nil, unix.Ucred{}
+	}
+	return c, *peer
 }
 
 // displayCookie follows libXau: the first entry for this host or any host,

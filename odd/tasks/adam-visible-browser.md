@@ -7,6 +7,7 @@ Branch: detached worktree over `6e067da4f` (v0.1.6-preview.3). Commit, push, tag
 - S1 · «cuando demuestre mi herramienta quiero que use playwright, se abra una web y ver como interactua con ella»: the user browser has network access and a visible window; Adam navigates, types and clicks step by step.
 - S2 · Reported result «getaddrinfo EAI_AGAIN testfire.net»: caused by the sandbox without network, not by the operator's DNS.
 - S3 · Announced after the Kali validation: an explicit request with its target needs no second confirmation in the chat; **Try again** keeps the selection; focus starts on **Continue**; a full disk is named.
+- S4 · «yo me conecto por ssh a la maquina linux … no me abre firefox o alguna pagina para ver la interaccion en tiempo real»: from a remote shell the browser opens on the local desktop of the same account.
 - Kept: approval per call, only Adam receives the tools, no project, profile or HOME in the browser sandbox; released definitions are recognized and upgraded.
 
 ## Tasks
@@ -36,3 +37,17 @@ L6 · 2026-12-25 · Owner authorization to publish v0.1.6-preview.4 with the sam
 ```text
 si autorizo
 ```
+
+L7 · v0.1.6-preview.4 published (75fd28f91, tag cb073298e; RDD review-d2f8c7cb82a1a9cf approved). CI fails only on the three inherited upstream tests.
+
+L8 · 2026-12-26 · Owner report, verbatim:
+
+```text
+Tengo otro problema yo me conecto por ssh a la maquina linux, le dije que hiciera la prueba y el hace todo el proceso con playwright pero no me abre firefox o alguna pagina para ver la interaccion en tiempo real
+```
+
+Cause: no `DISPLAY` over SSH, and the OpenCode background service keeps the environment it started with (measured on 2.4.3: a later client with `DISPLAY` does not change it; `opencode service restart` does). Adam now falls back to a local display whose cookie the account holds. The tests use a private socket directory instead of the real one, and one covers the launched command. Risk: item 2 (chooses a display by itself).
+
+L9 · 2026-12-26 · Owner confirmed in Kali that the window opens after `export DISPLAY=:0` and `opencode service restart`, and authorized: «si quedi todo listo, haz el commit y el push». Independent verifier: 3 blockers, one correction batch. A display found by Adam must now be a real socket served by root or the same account, with access control enabled (X11 `ListHosts`) and an own cookie; the abstract socket must belong to the same server; the search ends in three seconds; the requested `DISPLAY` is tried first with every cookie file.
+
+L10 · Recheck: the 3 blockers are closed, with a real window over `DISPLAY=localhost:10.0`. Known limit: several silent servers with lower numbers can use up the three seconds, and the browser then runs without a window.

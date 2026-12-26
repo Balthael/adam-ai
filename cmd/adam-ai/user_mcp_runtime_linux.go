@@ -75,7 +75,12 @@ func startUserMCP(i int, source, home, data, state string, launch func(string, [
 	defer base.Close()
 	entry := isolatedMCP(i, source, packages.Path(), base.Path(), r.Key())
 	if i == playwrightMCP {
-		entry.Command = browserCommand(filepath.Join(packages.Path(), bundleNames[i]), desktopArguments(home))
+		// Unlike the project registration, this browser has network and a window.
+		desktop := desktopArguments(home)
+		if desktop == nil {
+			fmt.Fprintln(os.Stderr, "Adam browser: no local desktop session found; running without a window.")
+		}
+		entry.Command = browserCommand(filepath.Join(packages.Path(), bundleNames[i]), desktop)
 	}
 	if i != 2 {
 		part := []string{"memory", "index"}[i]
