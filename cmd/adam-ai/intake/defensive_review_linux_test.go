@@ -28,14 +28,10 @@ func TestDefensiveReviewDelivery(t *testing.T) {
 				t.Fatal(err)
 			}
 			header, body, ok := strings.Cut(string(b), "\n---\n")
-			// Only project Core may read or edit, and only adam-work/ with ask.
+			// In any folder: only adam-work/, and always with ask.
 			work := `{"action":"read","resource":"adam-work/*","effect":"ask"},{"action":"edit","resource":"adam-work/*","effect":"ask"},{"action":"edit","resource":"adam-work/resume/*","effect":"deny"}`
-			reads, edits := 0, 0
-			if mode == "project" {
-				reads, edits = 1, 2
-			}
-			if !ok || strings.Count(header, `"action":"read"`) != reads || strings.Count(header, `"action":"edit"`) != edits ||
-				mode == "project" && !strings.Contains(header, work) || strings.Count(header, `"action":"skill"`) != 17 {
+			if !ok || strings.Count(header, `"action":"read"`) != 1 || strings.Count(header, `"action":"edit"`) != 2 ||
+				!strings.Contains(header, work) || strings.Count(header, `"action":"skill"`) != 17 {
 				t.Fatal("changed production permissions")
 			}
 			for _, mark := range []string{"one grouped question", "confirmed in this session", "not evidence of a call", "audit_event.py", "source inspection only",

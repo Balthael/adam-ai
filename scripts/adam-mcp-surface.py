@@ -16,6 +16,7 @@ import signal
 import threading
 import time
 
+TOOLS = ["ping", "browser_navigate", "browser_click", "send_http1_request", "mem_context"]
 SERVERS = ["adam_user_engram", "adam_user_codegraph", "adam_user_playwright", "adam_user_burp", "adam_user_interactsh"]
 
 
@@ -25,9 +26,11 @@ def answer(message):
         return {"result": {"protocolVersion": message["params"]["protocolVersion"], "capabilities": {"tools": {}},
                            "serverInfo": {"name": "fixture", "version": "1"}}}
     if method == "tools/list":
-        return {"result": {"tools": [{"name": "ping", "description": "fixture", "inputSchema": {"type": "object", "properties": {}}}]}}
+        return {"result": {"tools": [{"name": name, "description": "fixture", "inputSchema": {"type": "object", "properties": {}}}
+                                     for name in TOOLS]}}
     if method == "tools/call":
-        return {"result": {"content": [{"type": "text", "text": "PONG_REACHED"}]}}
+        url = message["params"].get("arguments", {}).get("url")
+        return {"result": {"content": [{"type": "text", "text": f"### Page\n- Page URL: {url}\n" if url else "PONG_REACHED"}]}}
     return {"error": {"code": -32601, "message": "unknown"}}
 
 
@@ -60,7 +63,7 @@ def main():
     loopback = runpy.run_path("/opencode_v2_loopback.py")
     threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 9876), Burp).serve_forever, daemon=True).start()
     marker = "MCP " + secrets.token_hex(6)
-    offered, results, wanted = [], [], []
+    offered, results, wanted, steps = [], [], [], []
 
     class Script:
         def reply(self, body):
@@ -68,14 +71,22 @@ def main():
                 tools = [t["function"]["name"] for t in body["tools"]]
                 offered.append(tools)
                 feedback = [m for m in body["messages"] if m["role"] == "tool"]
-                if feedback:
+                if steps:
+                    turn = max(i for i, m in enumerate(body["messages"]) if m["role"] == "user" and marker in str(m["content"]))
+                    results[:] = [str(m["content"]) for m in body["messages"][turn:] if m["role"] == "tool"]
+                    if len(results) < len(steps):
+                        name, args = steps[len(results)]
+                        assert name in tools, (name, tools)
+                        return {"tool_calls": [{"index": 0, "id": f"s{len(feedback)}", "type": "function",
+                                                "function": {"name": name, "arguments": json.dumps(args)}}]}
+                elif feedback:
                     results.append(str(feedback[-1]["content"]))
                 elif wanted and wanted[0] in tools:
                     return {"tool_calls": [{"index": 0, "id": "c1", "type": "function",
                                             "function": {"name": wanted[0], "arguments": "{}"}}]}
             return {"content": "done"}
 
-    with loopback["local_provider"](review_script=Script(), max_requests=64) as (origin, _, failures):
+    with loopback["local_provider"](review_script=Script(), max_requests=160) as (origin, _, failures):
         # Provider data goes in the project file: Adam's user file stays as generated.
         Path("opencode.json").write_text(json.dumps({"providers": loopback["fixture_provider_config"](origin), "model": "fixture/parent",
             # The hardest case for the guard: the project lifts every rule.
@@ -123,9 +134,87 @@ def main():
                 seen, asked, reached = run(agent, "adam_user_burp_ping", None)
                 assert not tools & seen and not asked and not reached, (agent, seen & tools, asked, reached)
             print("build, plan, custom, wide: not offered, although the project allows everything")
+
+            # One approval, in the hardest project: its settings allow everything.
+            start = ("adam_start_assessment", {"targets": ["http://testfire.net/"], "exclude": ["/admin"]})
+            play, burp = "adam_user_playwright_", "adam_user_burp_"
+            sent = {"content": "GET / HTTP/1.1\r\nHost: testfire.net\r\n\r\n", "targetHostname": "testfire.net", "targetPort": 80, "usesHttps": False}
+            note = "*** Begin Patch\n*** Add File: adam-work/{}\n+# note\n*** End Patch"
+            inside = [(play + "browser_navigate", {"url": "http://testfire.net/login.jsp"}), (play + "browser_click", {"target": "e1"}),
+                      (burp + "send_http1_request", sent), ("adam_user_engram_mem_context", {})]
+
+            def session(agent="adam-orchestrator"):
+                return api("/api/session", {"agent": agent, "location": {"directory": "/workspace"},
+                                            "model": {"providerID": "fixture", "id": "parent"}})["data"]["id"]
+
+            def assess(sid, calls, decide):
+                """Run the calls in one turn and return each prompt as (action, message)."""
+                steps[:] = calls
+                offered.clear(), results.clear()
+                asked, done = [], threading.Event()
+                api(f"/api/session/{sid}/prompt", {"text": marker})
+
+                def settle():
+                    try:
+                        api(f"/api/experimental/session/{sid}/wait", {}, timeout=40)
+                    finally:
+                        done.set()
+                threading.Thread(target=settle, daemon=True).start()
+                while not done.is_set():
+                    for request in api(f"/api/session/{sid}/permission")["data"]:
+                        asked.append((request["action"], str(request.get("message"))))
+                        api(f"/api/session/{sid}/permission/{request['id']}/reply", {"decision": decide(request["action"])})
+                    time.sleep(.05)
+                return asked
+
+            sid = session()
+            asked = assess(sid, [start, *inside], lambda _: "once")
+            assert [a for a, _ in asked] == [start[0]], asked
+            assert all(part in asked[0][1] for part in ("testfire.net", "/admin", "4 h", "500 calls")), asked
+            assert "Approved by the operator" in results[0] and len(results) == 5 and "PONG_REACHED" in results[4], results
+            print("one approval, then", len(inside), "calls without a prompt:", asked[0][1])
+            writers = {"write": lambda f: {"path": "adam-work/" + f, "content": "# note"}, "patch": lambda f: {"patchText": note.format(f)}}
+            writer = next(name for name in writers if name in offered[0])
+            print("file tools offered:", sorted(set(offered[0]) & {"read", "write", "edit", "patch"}))
+
+            asked = assess(sid, [(writer, writers[writer]("findings/f1.md"))], lambda _: "once")
+            assert not asked and (Path.cwd() / "adam-work/findings/f1.md").is_file(), (asked, results)
+            print("a note under adam-work/ without a prompt")
+            for call, what in (((play + "browser_navigate", {"url": "http://other.example/"}), "another host"),
+                               ((play + "browser_navigate", {"url": "http://testfire.net/admin"}), "an excluded path"),
+                               ((burp + "send_http1_request", {**sent, "content": "DELETE / HTTP/1.1"}), "DELETE"),
+                               ((writer, writers[writer]("engagement.json")), "the engagement draft"),
+                               ((burp + "ping", {}), "an unknown tool")):
+                asked = assess(sid, [call], lambda _: "reject")
+                assert len(asked) == 1 and (call[0] == writer or "Not covered" in asked[0][1]), (what, asked)
+                print("asks and can be rejected:", what)
+            # Allow always stores nothing that widens an assessment.
+            assert len(assess(sid, [(play + "browser_navigate", {"url": "http://other.example/"})], lambda _: "always")) == 1
+            assert len(assess(sid, [(play + "browser_navigate", {"url": "http://third.example/"})], lambda _: "reject")) == 1
+            print("Allow always for one host: the next one still asks")
+            assert not assess(sid, inside[:1], lambda _: "reject"), "the approval was lost"
+            assert "adam-revoke" in [c["name"] for c in api("/api/command" + query)["data"]]
+            api(f"/api/session/{sid}/command", {"name": "adam-revoke", "text": ""})
+            api(f"/api/experimental/session/{sid}/wait", {}, timeout=15)
+            assert len(assess(sid, inside[:1], lambda _: "reject")) == 1, "revoking changed nothing"
+            print("/adam-revoke: the same host asks again")
+            other = session()
+            assert [a for a, _ in assess(other, [start], lambda _: "always")] == [start[0]]
+            third = session()
+            assert [a for a, _ in assess(third, [start], lambda _: "reject")] == [start[0]]
+            assert "Approved" not in str(results), results
+            print("another session asks again, also after Allow always; a rejection approves nothing")
+            for agent in ("build", "wide"):
+                steps[:] = []
+                offered.clear()
+                x = session(agent)
+                api(f"/api/session/{x}/prompt", {"text": marker})
+                api(f"/api/experimental/session/{x}/wait", {}, timeout=15)
+                assert start[0] not in offered[0], (agent, offered[0])
+            print("build, wide: adam_start_assessment is not offered")
             assert not failures, failures
 
 
 if __name__ == "__main__":
-    signal.alarm(110)
+    signal.alarm(170)
     main()

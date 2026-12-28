@@ -8,6 +8,8 @@ Desde el candidato `v0.1.1-preview`, el destino habitual de Core es el usuario
 de OpenCode; la instalación por proyecto sigue disponible como opción avanzada.
 Solo se comparten las definiciones documentales y las preferencias de modelos.
 Evidence, Engagement, Scope y las referencias de Engram permanecen por proyecto.
+Desde el candidato `v0.1.6-preview.8`, una carpeta nueva no necesita instalación:
+el agente, los MCP, la aprobación, la memoria y los borradores llegan del usuario.
 No se cambian el agente predeterminado, las credenciales ni los permisos
 generales del host. Los ADR de U7–U9 describen sus respectivos entornos históricos.
 
@@ -676,6 +678,17 @@ Una aprobación NO:
 - autoriza otra herramienta;
 - elimina prohibiciones.
 
+**Aprobación de evaluación.** El operador puede aprobar una evaluación completa
+en un solo aviso, sin confirmar cada llamada (ADR 0010). Esa aprobación:
+
+- nombra los hosts exactos, las exclusiones, las herramientas, la duración y el máximo de llamadas;
+- pertenece a una sesión, caduca y se puede revocar;
+- la comprueba el software en cada llamada, no el modelo;
+- cubre observar y probar sin daño, nunca demostrar un impacto;
+- no cubre otro host, la configuración de Burp, cambios en datos ajenos, fuerza bruta ni denegación de servicio.
+
+Lo que no cubre vuelve a preguntar. Cambiar los hosts exige una aprobación nueva.
+
 ---
 
 # 19. AGENT != MODEL
@@ -999,6 +1012,10 @@ Debe almacenar principalmente:
 Memoria NO equivale a Evidence.
 
 No almacenar secretos innecesariamente.
+
+Cada carpeta de trabajo tiene su propia memoria. Adam la consulta al empezar una
+evaluación y deja un resumen al terminar. Ningún dato recordado autoriza una
+acción ni valida un hallazgo.
 
 ---
 
@@ -1361,6 +1378,9 @@ Ejemplos:
 - documentación comercial.
 
 Sustituir dominio development por dominio cybersecurity.
+
+La personalidad y las reglas de memoria de Adam van en su propia definición, no
+en el `AGENTS.md` global, que afecta a todos los agentes del usuario (ADR 0011).
 
 ---
 

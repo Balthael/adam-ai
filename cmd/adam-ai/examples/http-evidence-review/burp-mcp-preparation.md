@@ -12,7 +12,7 @@
 | Extension JAR detected | A file on disk, not a running server. |
 | Connected | OpenCode reached the server. It is not permission to use a tool or proof of scope. |
 
-Two approvals protect a call: OpenCode asks before Adam uses a tool, and Burp asks before it sends a request or reads history. Keep both on. Approving history access is not project isolation or redaction: selected entries, including cookies and tokens, reach the model provider. Leave **Enable tools that can edit your config** off unless you need it.
+Two approvals protect a call: OpenCode asks once for each [assessment](../../README.md#one-approval-for-each-assessment), or before each call outside one, and Burp asks before it sends a request or reads history. Keep both on. Approving history access is not project isolation or redaction: selected entries, including cookies and tokens, reach the model provider. Leave **Enable tools that can edit your config** off unless you need it.
 
 The [built-in Burp MCP](https://portswigger.net/burp/documentation/desktop/tools/burp-mcp) of Professional is a different server with a token per agent. Adam does not configure it. This connection has been tested against a simulated server, not yet against a real Burp.
 

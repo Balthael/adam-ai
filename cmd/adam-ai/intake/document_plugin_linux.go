@@ -187,7 +187,7 @@ func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan
 	if s.production() && s.resource.id == core.OrchestratorID && errors.Is(err, errUnrecognizedReceipt) {
 		// Verify each shipped generation with its recorded model, original
 		// permissions and body. A matching collection of IDs is not ownership.
-		legacy, lookupErr := s.ForResource(s.resource.id, s.model)
+		shipped, lookupErr := s.ForResource(s.resource.id, s.model)
 		if lookupErr != nil {
 			return part, lookupErr
 		}
@@ -198,12 +198,13 @@ func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan
 			review               bool // review description and objective, from v0.1.4
 			drafts               draftRules
 			mcp                  mcpRules
+			contract0167         bool // v0.1.6-preview.7, whole
 		}
 		allSkills, baseSkills := documentarySkillIDs(), projectSkillIDs[:]
 		userBody, projectBody := userReviewBody(), projectReviewBody()
-		description, objective := legacy.resource.description, legacy.resource.agent.Objective
 		previous := []generation{
-			// v0.1.6-preview.5 and .6; .4; .2 and .3; then v0.1.4 to v0.1.6-preview.1.
+			// v0.1.6-preview.7; .5 and .6; .4; .2 and .3; then v0.1.4 to v0.1.6-preview.1.
+			{contract0167: true},
 			{contextual: true, body: userBody + "\n" + webInstructions, skills: productionSkillIDs(), review: true, mcp: mcp0164},
 			{contextual: true, body: userBody, skills: allSkills, review: true, mcp: mcp0164},
 			{contextual: true, body: userBody, skills: allSkills, review: true, mcp: mcp0162},
@@ -212,7 +213,8 @@ func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan
 		}
 		if s.project {
 			previous = []generation{
-				// v0.1.6-preview.5 and .6; .4; .2 and .3; .1; v0.1.6-preview; then v0.1.4 and v0.1.5.
+				// v0.1.6-preview.7; .5 and .6; .4; .2 and .3; .1; v0.1.6-preview; then v0.1.4 and v0.1.5.
+				{proposal: true, contract0167: true},
 				{proposal: true, contextual: true, body: projectBody + "\n" + webInstructions, skills: productionSkillIDs(), review: true, drafts: drafts0161, mcp: mcp0164},
 				{proposal: true, contextual: true, body: projectBody, skills: allSkills, review: true, drafts: drafts0161, mcp: mcp0164},
 				{proposal: true, contextual: true, body: projectBody, skills: allSkills, review: true, drafts: drafts0161, mcp: mcp0162},
@@ -229,13 +231,16 @@ func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan
 			}
 		}
 		for _, prior := range previous {
+			legacy := shipped
 			legacy.resource.agent.Skills = prior.skills
 			legacy.resource.contextualSkills = prior.contextual
 			legacy.resource.documentProposal, legacy.resource.body = prior.proposal, prior.body
 			legacy.resource.workDrafts, legacy.resource.mcp = prior.drafts, prior.mcp
-			legacy.resource.description, legacy.resource.agent.Objective = description, objective
 			if prior.review {
 				legacy.resource.description, legacy.resource.agent.Objective = reviewDescription, reviewObjective
+			}
+			if prior.contract0167 {
+				legacy.resource.useContract0167()
 			}
 			old, oldErr := legacy.Preview(true)
 			if errors.Is(oldErr, errUnrecognizedReceipt) {

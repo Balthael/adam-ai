@@ -203,6 +203,9 @@ func TestUserMCPBindsActiveProject(t *testing.T) {
 					if filepath.Base(store) != "memory" || !slices.Contains(args, "adam-"+filepath.Base(filepath.Dir(filepath.Dir(store)))) {
 						t.Fatal(store, args)
 					}
+					if !slices.Contains(args, "--tools=mem_save,mem_search,mem_get_observation,mem_context,mem_session_summary,mem_update,mem_judge") {
+						t.Fatal("incomplete memory tools:", args)
+					}
 				case 1:
 					if args[slices.Index(args, "--overlay-src")+1] != ws {
 						t.Fatal(args)

@@ -144,9 +144,9 @@ Use the HTTP evidence review workflow in your project instructions. Ask for any 
 	for _, id := range testWebSkillIDs {
 		web += `,{"action":"skill","resource":"` + id + `","effect":"allow"}`
 	}
-	front = strings.Replace(front, "}]", "}"+web+mcpAskRules+"]", 1)
+	front = strings.Replace(front, "}]", "}"+web+startRule+mcpAskRules+"]", 1)
 	if err != nil || !strings.HasPrefix(string(def), front+"\n---\n") || string(def) == prior {
-		t.Fatal("expected an updated contract with the prior permissions plus the adam-work, web skill and MCP rules")
+		t.Fatal("expected an updated contract with the prior permissions plus the adam-work, web skill, assessment and MCP rules")
 	}
 	if b, err := os.ReadFile(shortcut.target()); err != nil || string(b) != httpReviewCommand {
 		t.Fatal("accepted shortcut did not upgrade")

@@ -8,10 +8,13 @@ import (
 	"testing"
 )
 
+// The one approval of an assessment, which the plugin asks and applies.
+const startRule = `,{"action":"adam_start_assessment","resource":"*","effect":"ask"}`
+
 // The exact MCP rules of both production definitions, last in the list.
 const mcpAskRules = `,{"action":"adam_user_engram_*","resource":"*","effect":"ask"},{"action":"adam_user_codegraph_*","resource":"*","effect":"ask"},{"action":"adam_user_playwright_*","resource":"*","effect":"ask"},{"action":"adam_user_burp_*","resource":"*","effect":"ask"},{"action":"adam_user_interactsh_*","resource":"*","effect":"ask"},{"action":"adam_engram_*","resource":"*","effect":"ask"},{"action":"adam_codegraph_*","resource":"*","effect":"ask"},{"action":"adam_playwright_*","resource":"*","effect":"ask"},{"action":"adam_*_browser_run_code_unsafe","resource":"*","effect":"deny"}`
 
-// Definitions measured on the v0.1.6-preview.1, .3, .4 and .5 tags must be
+// Definitions measured on the v0.1.6-preview.1, .3, .4, .5 and .7 tags must be
 // recognized and receive the current MCP rules, wording and web skills; withdrawal must
 // recognize them too.
 func TestReleasedDefinitionsUpgradeToMCPTools(t *testing.T) {
@@ -36,6 +39,10 @@ func TestReleasedDefinitionsUpgradeToMCPTools(t *testing.T) {
 		{"user", "fixture/prior#low", "b88a37c4490ea013e67d08fdcb392b030622d9ad767ad53d8e376c94a151ca33", "preview.5"},
 		{"project", "", "6f78a03d282feeaade8b635c89e1405404a7b50a6976ec2d6d3d23a5aeff8ebd", "preview.5"},
 		{"project", "fixture/prior#low", "919fb7c5bb977ea2c224e071edb151f05120e09f8df380b4811007315385fe52", "preview.5"},
+		{"user", "", "7936af3316d221d60dc3a9955895a466cf9b1805bbd9a0ab83d5d98e1f6355ff", "preview.7"},
+		{"user", "fixture/prior#low", "ef0d69cd7ac708e253a48179af4d3a452702537d376b0d367cf00a1da31cafd5", "preview.7"},
+		{"project", "", "c02d6d2f88ac2330baaf4a1d2137c1262e1933f3a011d02a5ed08ce1160b2acf", "preview.7"},
+		{"project", "fixture/prior#low", "be9e26a162c1b6a581cb9b8c86354a7a72439d11205568f4912f7040de0506fc", "preview.7"},
 	} {
 		for _, remove := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/%s/mcp=%s/remove=%v", tc.mode, tc.model, tc.mcp, remove), func(t *testing.T) {
@@ -70,6 +77,9 @@ func TestReleasedDefinitionsUpgradeToMCPTools(t *testing.T) {
 				if tc.mcp == "preview.5" {
 					r.agent.Skills, r.body = productionSkillIDs(), r.body+"\n"+webInstructions
 				}
+				if tc.mcp == "preview.7" {
+					r.useContract0167()
+				}
 				if got := fmt.Sprintf("%x", sha256.Sum256([]byte(released.resource.content(tc.model)))); got != tc.want {
 					t.Fatalf("not the released definition: %s", got)
 				}
@@ -86,7 +96,7 @@ func TestReleasedDefinitionsUpgradeToMCPTools(t *testing.T) {
 					t.Fatalf("not upgraded: %v", err)
 				}
 				header, body, _ := strings.Cut(string(b), "\n---\n")
-				if !strings.Contains(header, mcpAskRules+"]") || !strings.Contains(body, "waits for the operator's approval") ||
+				if !strings.Contains(header, startRule+mcpAskRules+"]") || !strings.Contains(body, "waits for the operator's approval") ||
 					!strings.Contains(body, "that request is the confirmation") || !strings.Contains(body, "`adam-web-assessment`") || strings.Contains(body, "isolated browser") {
 					t.Fatal("missing MCP rules or instructions")
 				}

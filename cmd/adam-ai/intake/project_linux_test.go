@@ -227,9 +227,9 @@ func TestProjectDocumentAdapterInCore(t *testing.T) {
 		"adam-web-injection", "adam-web-server-side", "adam-web-client-side", "adam-web-business-logic", "adam-web-configuration"} {
 		permissions += `,{"action":"skill","resource":"` + id + `","effect":"allow"}`
 	}
-	permissions += `,{"action":"adam_user_engram_*","resource":"*","effect":"ask"},{"action":"adam_user_codegraph_*","resource":"*","effect":"ask"},{"action":"adam_user_playwright_*","resource":"*","effect":"ask"},{"action":"adam_user_burp_*","resource":"*","effect":"ask"},{"action":"adam_user_interactsh_*","resource":"*","effect":"ask"},{"action":"adam_engram_*","resource":"*","effect":"ask"},{"action":"adam_codegraph_*","resource":"*","effect":"ask"},{"action":"adam_playwright_*","resource":"*","effect":"ask"},{"action":"adam_*_browser_run_code_unsafe","resource":"*","effect":"deny"}` + "]\n"
+	permissions += `,{"action":"adam_start_assessment","resource":"*","effect":"ask"},{"action":"adam_user_engram_*","resource":"*","effect":"ask"},{"action":"adam_user_codegraph_*","resource":"*","effect":"ask"},{"action":"adam_user_playwright_*","resource":"*","effect":"ask"},{"action":"adam_user_burp_*","resource":"*","effect":"ask"},{"action":"adam_user_interactsh_*","resource":"*","effect":"ask"},{"action":"adam_engram_*","resource":"*","effect":"ask"},{"action":"adam_codegraph_*","resource":"*","effect":"ask"},{"action":"adam_playwright_*","resource":"*","effect":"ask"},{"action":"adam_*_browser_run_code_unsafe","resource":"*","effect":"deny"}` + "]\n"
 	if !strings.Contains(body, permissions) {
-		t.Fatal("expected deny-all followed only by the inert proposal, the adam-work ask rules, exact Core skill IDs, the MCP ask rules and the browser code denial")
+		t.Fatal("expected deny-all followed only by the inert proposal, the adam-work ask rules, exact Core skill IDs, the assessment and MCP ask rules and the browser code denial")
 	}
 	if err := s.ApplyCore(projectPlan(t, s, intake.CoreConfig{}, true), true); err != nil {
 		t.Fatal(err)

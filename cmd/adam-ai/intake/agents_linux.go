@@ -67,22 +67,26 @@ type (
 )
 
 const (
-	noDrafts   draftRules = iota // up to v0.1.5-preview
-	drafts0160                   // v0.1.6-preview
-	drafts0161                   // v0.1.6-preview.1 to .6
-	currentDrafts
+	noDrafts      draftRules = iota // up to v0.1.5-preview, and the user agent up to v0.1.6-preview.7
+	drafts0160                      // v0.1.6-preview
+	drafts0161                      // v0.1.6-preview.1 to .6
+	drafts0167                      // v0.1.6-preview.7
+	projectDrafts                   // with the evidence archive of a project
+	userDrafts                      // in any folder
 )
 
 const (
 	noMCP   mcpRules = iota // up to v0.1.6-preview.1
 	mcp0162                 // v0.1.6-preview.2 and .3
 	mcp0164                 // v0.1.6-preview.4 to .6
+	mcp0167                 // v0.1.6-preview.7
 	currentMCP
 )
 
 var (
-	draftTexts = map[draftRules]string{drafts0160: workDraftsV0160Text, drafts0161: workDraftsV0161Text, currentDrafts: workDraftsText}
-	mcpTexts   = map[mcpRules]string{mcp0162: mcpToolsV0162Text, mcp0164: mcpToolsV0164Text, currentMCP: mcpToolsText}
+	draftTexts = map[draftRules]string{drafts0160: workDraftsV0160Text, drafts0161: workDraftsV0161Text, drafts0167: workDraftsV0167Text,
+		projectDrafts: projectDraftsText, userDrafts: userDraftsText}
+	mcpTexts = map[mcpRules]string{mcp0162: mcpToolsV0162Text, mcp0164: mcpToolsV0164Text, mcp0167: mcpToolsV0167Text, currentMCP: mcpToolsText}
 )
 
 func publicAgentPath(id string) string { return ".opencode/agents/" + id + ".md" }
@@ -196,13 +200,13 @@ func (r resource) content(model string) string {
 	if r.agent.ID == "" {
 		return r.body
 	}
-	// Only project Core adds exceptions to the baseline deny-all.
+	// The production agent adds exceptions to the baseline deny-all.
 	frontmatter := "---\ndescription: " + strconv.Quote(r.description) + "\nmode: " + r.nativeMode() + "\n" +
 		`permissions: [{"action":"*","resource":"*","effect":"deny"}`
 	if r.documentProposal {
 		frontmatter += `,{"action":"adam_propose_document","resource":"proposal","effect":"allow"}`
 	}
-	if r.documentProposal && r.workDrafts != noDrafts {
+	if r.workDrafts != noDrafts {
 		frontmatter += "" +
 			// Engagement drafts: every read or write under adam-work/ asks the
 			// operator; resume copies stay exactly as the store exported them.
@@ -214,6 +218,10 @@ func (r resource) content(model string) string {
 		for _, id := range r.agent.Skills {
 			frontmatter += `,{"action":"skill","resource":` + strconv.Quote(id) + `,"effect":"allow"}`
 		}
+	}
+	if r.mcp == currentMCP {
+		// One approval for an assessment; the plugin asks and applies it.
+		frontmatter += `,{"action":"adam_start_assessment","resource":"*","effect":"ask"}`
 	}
 	if r.mcp != noMCP {
 		// Adam's registrations deny these names to every agent; these later
@@ -238,11 +246,10 @@ func (r resource) content(model string) string {
 	body += mcpTexts[r.mcp]
 	if r.documentProposal {
 		body += "For a requested synthetic document association, use `adam_propose_document` with no arguments. " +
-			"Only the operator can select or approve in the local OpenCode dialog. The proposal grants no access or authority and does not confirm an association.\n\n" +
-			draftTexts[r.workDrafts]
-		if r.mcp == currentMCP {
-			return frontmatter + body + r.body
-		}
+			"Only the operator can select or approve in the local OpenCode dialog. The proposal grants no access or authority and does not confirm an association.\n\n"
+	}
+	body += draftTexts[r.workDrafts]
+	if r.documentProposal && r.mcp < mcp0167 {
 		// Released contracts forbade tools: this rewords their sentence in place.
 		limit := "Do not run any other tool, load skills,"
 		if r.contextualSkills {
@@ -308,7 +315,25 @@ const workDraftsV0160Text = "For engagement work, draft only under `adam-work/` 
 	"This adam-work access is the only exception to later instructions that forbid reading files or recording a finding: " +
 	"you may read and draft files under adam-work/, but archiving and validation remain operator decisions, and outside adam-work/ those instructions stay in force.\n\n"
 
-const workDraftsText = workDraftsFiles +
+const (
+	draftsText = "Keep the work of an assessment in files under `adam-work/`, in the current folder; it appears with the first file. Use the file tools OpenCode offers you: `read`, and `write`, `edit` or `patch` (some models receive only `patch`). " +
+		"If none of these tools is available, say so and show the drafts in the conversation for the operator to save. " +
+		"Write evidence notes under `adam-work/evidence/`, each finding as Markdown under `adam-work/findings/` and technical reports as Markdown under `adam-work/reports/`; `read` on one of those folders lists it. " +
+		"The assessment approval covers these notes; without it each access asks the operator. You cannot read or write files anywhere else. " +
+		"A finding is a candidate, never validated by you. "
+	userDraftsText    = draftsText + "To continue earlier work, read those notes and the project memory.\n\n"
+	projectDraftsText = draftsText +
+		"When the operator wants to register the engagement, write its draft to `adam-work/engagement.json`, which always asks, as one JSON object with exactly these keys and types: " +
+		"`ID` (lowercase letters, digits and hyphens), `Name`, `Client`, `Objectives` and `Reference` (single strings; `Reference` is the authorization reference, required only for approval), " +
+		"`Window` and `Rules.Work` (objects with `Start` and `End` RFC 3339 times such as `2030-01-01T00:00:00Z`), `Scope` (`Include` and `Exclude` arrays of exact domains or IP addresses), " +
+		"and `Rules` with `Allowed` and `Prohibited` (arrays of lowercase method identifiers such as `review`; `Allowed` needs at least one) and `Restrictions`, `Limits` and `Approvals` (arrays of strings, empty when none). " +
+		"Do not add other keys such as `Status` or `Authorization`; write unconfirmed text as `pending`. " +
+		"Only the operator registers the engagement and archives files from the OpenCode palette; only an approved engagement accepts work. " +
+		"To continue archived work, ask the operator to run Resume Adam engagement and then read `adam-work/resume/<directory>/index.md`; never edit resume copies.\n\n"
+)
+
+// workDraftsV0167Text is kept to recognize and upgrade v0.1.6-preview.7.
+const workDraftsV0167Text = workDraftsFiles +
 	"Outside adam-work/ you cannot write files. Archiving and validation remain operator decisions.\n\n"
 
 // workDraftsV0161Text is kept to recognize and upgrade v0.1.6-preview.1 to .6.
@@ -337,6 +362,23 @@ var mcpToolNames = []string{"adam_user_engram", "adam_user_codegraph", "adam_use
 	"adam_engram", "adam_codegraph", "adam_playwright"}
 
 const mcpToolsText = "Your tools come from Adam's MCP servers: Playwright (a real Firefox with network access), Burp Suite, Interactsh (out-of-band callbacks), Engram (project memory) and CodeGraph (code index). " +
+	"Their names start with `adam_user_` or, for project registrations, `adam_engram_`, `adam_codegraph_` and `adam_playwright_`. Use only tools you actually receive. Outside an approved assessment a call waits for the operator's approval, and a rejected call is not retried. " +
+	"If a server is missing, say so and continue with the others: Burp needs the application open with its MCP extension enabled. " +
+	"When the operator asks for an action and names its target, that request is the confirmation: say in one line what you will contact and call the tool in the same turn, beginning with `adam_start_assessment` for an assessment; OpenCode's approval prompt is where the operator decides. " +
+	"Work in the browser where the operator can watch: navigate, take a snapshot, then type and click step by step, describing each step briefly. The window opens on the operator's desktop when there is one; leave it open until the operator is done. Fill forms only with values the operator gave or clearly synthetic ones. " +
+	"A project-registered browser (`adam_playwright_`) has no network or window; prefer `adam_user_playwright_`.\n\n" +
+	"**Browser traffic in Burp.** The operator chooses it when installing Adam, with **Send Playwright through Burp**; you cannot see or change that choice from here, so do not ask about it before starting. " +
+	"When the operator wants the traffic in Burp, open the target and then look for that request once with `get_proxy_http_history_regex`, limited to the target host: write its name outside any group, such as `app\\.example`. " +
+	"If it is there, go on. If Burp answers and it is not there, the browser connects directly: stop browsing, tell the operator to run `adam-ai`, choose that option in **Start installation** and restart OpenCode, and meanwhile send requests with `send_http1_request` or `send_http2_request`. " +
+	"If pages fail with a proxy error, Burp is closed or its proxy listens elsewhere; if they never finish loading, its Intercept may be on. Say which one it looks like and wait: do not look for a way around Burp.\n\n" +
+	"For an Interactsh session, call the tool without a `server` argument unless the operator named one: it then uses the operator's configured server or a public `oast.*` host; say which one it used. Never pass an `INTERACTSH_TOKEN`. " +
+	"An approval covers only what its prompt says. It does not extend the scope or validate a finding. " +
+	"Do not change Burp configuration or interception unless the operator asked for that change. " +
+	"Do not repeat cookies, tokens or other secrets found in results.\n\n"
+
+// mcpToolsV0167Text is the wording of v0.1.6-preview.7, kept to recognize and
+// upgrade it. Do not edit it.
+const mcpToolsV0167Text = "Your tools come from Adam's MCP servers: Playwright (a real Firefox with network access), Burp Suite, Interactsh (out-of-band callbacks), Engram (project memory) and CodeGraph (code index). " +
 	"Their names start with `adam_user_` or, for project registrations, `adam_engram_`, `adam_codegraph_` and `adam_playwright_`. Use only tools you actually receive; a call waits for the operator's approval, and a rejected call is not retried. " +
 	"If a server is missing, say so and continue with the others: Burp needs the application open with its MCP extension enabled. " +
 	"When the operator asks for an action and names its target, that request is the confirmation: say in one line what you will contact and call the tool in the same turn; OpenCode's approval prompt is where the operator decides. " +

@@ -53,6 +53,14 @@ type remoteMCP struct {
 	CodeMode bool   `json:"codemode"`
 }
 
+// The user server also recovers context, corrects entries, settles conflicts and
+// leaves a summary. A project registration stores its arguments in the settings
+// and keeps the earlier list.
+const (
+	projectMemoryTools = "--tools=mem_save,mem_search,mem_get_observation"
+	userMemoryTools    = projectMemoryTools + ",mem_context,mem_session_summary,mem_update,mem_judge"
+)
+
 func serverID(i int, key string) string { return "adam_" + mcpIDs[i] + "_" + key[:12] }
 
 func nativeMCP(i int, source, base, key string) localMCP {
@@ -70,7 +78,7 @@ func isolatedMCP(i int, source, packages, base, key string) localMCP {
 	case 0:
 		cmd = append(cmd, "--ro-bind", filepath.Join(pkg, "engram"), "/engram", "--bind", filepath.Join(base, "memory"), "/memory",
 			"--setenv", "ENGRAM_DATA_DIR", "/memory", "--setenv", "ENGRAM_NO_UPDATE_CHECK", "1", "--dir", "/work", "--chdir", "/work",
-			"/engram", "mcp", "--tools=mem_save,mem_search,mem_get_observation", "--project", "adam-"+key)
+			"/engram", "mcp", projectMemoryTools, "--project", "adam-"+key)
 	case 1:
 		cmd = append(cmd, "--ro-bind", pkg, "/tool", "--overlay-src", source, "--tmp-overlay", "/work", "--bind", filepath.Join(base, "index"), "/work/.codegraph",
 			"--setenv", "CODEGRAPH_NO_DAEMON", "1", "--setenv", "CODEGRAPH_TELEMETRY", "0", "--chdir", "/work", "/tool/bin/codegraph", "serve", "--mcp", "--no-watch", "--path", "/work")

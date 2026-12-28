@@ -74,6 +74,9 @@ func startUserMCP(i int, source, home, data, state string, launch func(string, [
 	}
 	defer base.Close()
 	entry := isolatedMCP(i, source, packages.Path(), base.Path(), r.Key())
+	if i == 0 {
+		entry.Command[slices.Index(entry.Command, projectMemoryTools)] = userMemoryTools
+	}
 	if i == playwrightMCP {
 		// Unlike the project registration, this browser has network and a window.
 		proxy, _, e := readBrowserProxy(fmt.Sprintf("/proc/self/fd/%d", pkg.Fd()))
