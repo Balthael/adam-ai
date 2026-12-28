@@ -2,12 +2,13 @@
 # Install the Adam-AI executable only. Core is a separate, interactive approval.
 set -euo pipefail
 umask 077
-version=v0.1.6-preview.8
+version=v0.1.6-preview.9
 asset="adam-ai-${version}-linux-amd64.tar.gz"
 repository=github.com/Balthael/adam-ai
 # Trust anchors belong to this checkout, not to the download or a mutable "latest" URL.
-archive_sha=9d4ed0914e3bf9e335b5931c275b9168fde8219ca504b1a2d88eab68ce11b319
-binary_sha=0deabfdb0723b49e6faea8894274c96136fda7e2c826ffc6009fb105ca11c25c
+archive_sha=8bc4530640f25e3db749f92d1a3517df46039da84a32fae7c275156653be4ad3
+binary_sha=462976f7e5097ddd6f3fe1b37b00172c7698164c01fb782c815def5c0e3da43b
+previous_v016_8_sha=0deabfdb0723b49e6faea8894274c96136fda7e2c826ffc6009fb105ca11c25c
 previous_v016_7_sha=feed6a933797a73a98ae911714b0d5f1c396f92b94fa8fb63edafa93b448ea4c
 previous_v016_6_sha=18fb22ee6bc1c9fc1d688a558755fa188a062d47f64af8b2e8287bac30cf5842
 previous_v016_5_sha=9f1be506b72010e72f15498bdf99aeca4b9cbef137c013f336f52419321e7258
@@ -97,7 +98,7 @@ if [[ -e $target || -L $target ]]; then
         else
             action=Actualizado
         fi ;;
-        "$previous_mvp_sha"|"$previous_preview_sha"|"$previous_v011_sha"|"$previous_v012_sha"|"$previous_v013_sha"|"$previous_v013_1_sha"|"$previous_v014_sha"|"$previous_v014_1_sha"|"$previous_v016_sha"|"$previous_v016_1_sha"|"$previous_v016_2_sha"|"$previous_v016_3_sha"|"$previous_v016_4_sha"|"$previous_v016_5_sha"|"$previous_v016_6_sha"|"$previous_v016_7_sha") action=Actualizado ;;
+        "$previous_mvp_sha"|"$previous_preview_sha"|"$previous_v011_sha"|"$previous_v012_sha"|"$previous_v013_sha"|"$previous_v013_1_sha"|"$previous_v014_sha"|"$previous_v014_1_sha"|"$previous_v016_sha"|"$previous_v016_1_sha"|"$previous_v016_2_sha"|"$previous_v016_3_sha"|"$previous_v016_4_sha"|"$previous_v016_5_sha"|"$previous_v016_6_sha"|"$previous_v016_7_sha"|"$previous_v016_8_sha") action=Actualizado ;;
         *) fail "Ejecutable anterior no reconocido; se conserva $target. Revisa su procedencia antes de moverlo." ;;
     esac
 fi
