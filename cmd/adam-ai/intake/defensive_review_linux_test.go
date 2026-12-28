@@ -117,7 +117,7 @@ func TestDefensiveReviewOwnedUpgrade(t *testing.T) {
 				}
 				b, err := os.ReadFile(old.target())
 				if err != nil || !strings.Contains(string(b), `model: "fixture/prior#low"`) ||
-					!strings.Contains(string(b), defensiveReview) {
+					!strings.Contains(string(b), operatorContract) {
 					t.Fatal("missing updated contract or recorded model")
 				}
 			})

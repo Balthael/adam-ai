@@ -166,14 +166,9 @@ func TestProjectFourSkillConflictsPreserveTree(t *testing.T) {
 }
 
 func oldWithProjectContract(model string, s Site) string {
-	s.resource.agent.Objective = reviewObjective
-	s.resource.description = reviewDescription
 	s.resource.documentProposal = true
-	s.resource.contextualSkills = true
-	s.resource.workDrafts = true // v0.1.6 adam-work drafts
-	s.resource.mcpTools = true
+	s.resource.useCurrentContract()
 	s.resource.agent.Skills = append([]string{"adam-engagement-intake", "adam-scope-handling", "adam-evidence-handling", "adam-hypothesis-handling", "adam-finding-review", httpTransportID, cookieReviewID}, testWebSkillIDs...)
-	s.resource.body = projectReviewBody() + "\n" + webInstructions
 	return s.resource.content(model)
 }
 

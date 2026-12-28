@@ -22,24 +22,25 @@ func baselineGenerations(t *testing.T, s Site, mode, model string) []probeGen {
 		proposal, contextual bool
 		body                 string
 		skills               []string
-		review, work, w016   bool
+		review               bool
+		drafts               draftRules
 	}
 	list := []g{
-		{"user-current", false, true, userBody, all, true, false, false},
-		{"user-prior", false, true, previousUserIntro + tail, all, false, false, false},
+		{"user-current", false, true, userBody, all, true, noDrafts},
+		{"user-prior", false, true, previousUserIntro + tail, all, false, noDrafts},
 	}
 	if mode == "project" {
 		list = []g{
-			{"v0161", true, true, projectReviewBody(), all, true, true, false},
-			{"v016", true, true, projectReviewBody(), all, true, true, true},
-			{"v015", true, true, projectReviewBody(), all, true, false, false},
-			{"v013", true, true, previousProjectIntro + "\n" + projectInstructions + tail, all, false, false, false},
-			{"retest", true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview + "\n" + httpRetestInstructions, all, false, false, false},
-			{"http", true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview, all, false, false, false},
-			{"contextual", true, true, orchestratorBody + "\n" + projectInstructions, base, false, false, false},
-			{"prevproject", true, false, orchestratorBody + "\n" + previousProjectInstructions, base, false, false, false},
-			{"proposal", true, false, orchestratorBody, base, false, false, false},
-			{"plain", false, false, orchestratorBody, base, false, false, false},
+			{"v0161", true, true, projectReviewBody(), all, true, drafts0161},
+			{"v016", true, true, projectReviewBody(), all, true, drafts0160},
+			{"v015", true, true, projectReviewBody(), all, true, noDrafts},
+			{"v013", true, true, previousProjectIntro + "\n" + projectInstructions + tail, all, false, noDrafts},
+			{"retest", true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview + "\n" + httpRetestInstructions, all, false, noDrafts},
+			{"http", true, true, orchestratorBody + "\n" + projectInstructions + "\n" + previousHTTPReview, all, false, noDrafts},
+			{"contextual", true, true, orchestratorBody + "\n" + projectInstructions, base, false, noDrafts},
+			{"prevproject", true, false, orchestratorBody + "\n" + previousProjectInstructions, base, false, noDrafts},
+			{"proposal", true, false, orchestratorBody, base, false, noDrafts},
+			{"plain", false, false, orchestratorBody, base, false, noDrafts},
 		}
 	}
 	var out []probeGen
@@ -47,7 +48,7 @@ func baselineGenerations(t *testing.T, s Site, mode, model string) []probeGen {
 		old := u7Resource(t, s, "adam-orchestrator", model)
 		r := &old.resource
 		r.documentProposal, r.contextualSkills, r.body, r.agent.Skills = x.proposal, x.contextual, x.body, x.skills
-		r.workDrafts, r.workDraftsV016 = x.work, x.w016
+		r.workDrafts = x.drafts
 		if x.review {
 			r.description, r.agent.Objective = reviewDescription, reviewObjective
 		}

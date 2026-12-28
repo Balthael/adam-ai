@@ -59,7 +59,7 @@ func TestWebSkillsFollowTheContract(t *testing.T) {
 	}
 	lead, _ := webSkills.ReadFile("skills/adam-web-assessment/SKILL.md")
 	for _, id := range testWebSkillIDs {
-		if !strings.Contains(webInstructions, "`"+id+"`") || id != "adam-web-assessment" && !strings.Contains(string(lead), "`"+id+"`") {
+		if !strings.Contains(operatorContract, "`"+id+"`") || id != "adam-web-assessment" && !strings.Contains(string(lead), "`"+id+"`") {
 			t.Errorf("no route to %s", id)
 		}
 	}

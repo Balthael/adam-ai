@@ -136,7 +136,7 @@ Use the HTTP evidence review workflow in your project instructions. Ask for any 
 	coreApply(t, s, corePreview(t, s, CoreConfig{}, false))
 	def, err := os.ReadFile(old.target())
 	front, _, _ := strings.Cut(prior, "\n---\n")
-	front = strings.Replace(front, old.resource.description, reviewDescription, 1)
+	front = strings.Replace(front, old.resource.description, assessmentDescription, 1)
 	// v0.1.6 adds exactly the adam-work ask rules after the inert proposal.
 	proposal := `{"action":"adam_propose_document","resource":"proposal","effect":"allow"}`
 	front = strings.Replace(front, proposal, proposal+`,{"action":"read","resource":"adam-work/*","effect":"ask"},{"action":"edit","resource":"adam-work/*","effect":"ask"},{"action":"edit","resource":"adam-work/resume/*","effect":"deny"}`, 1)

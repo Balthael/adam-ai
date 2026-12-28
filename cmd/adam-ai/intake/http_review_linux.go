@@ -29,6 +29,8 @@ var previousProjectIntro string
 //go:embed project_core/defensive-review.md
 var defensiveReview string
 
+// reviewObjective, reviewDescription and projectReviewBody belong to the
+// contracts up to v0.1.6-preview.6, kept to recognize and upgrade them.
 const reviewObjective = "Plan the engagement, inspect selected evidence within scope, and draft a report. Never execute the reviewed code."
 const reviewDescription = "Plan scoped reviews and explain what the selected evidence supports."
 

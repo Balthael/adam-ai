@@ -38,7 +38,7 @@ Load first when the operator asks to test, attack or assess a web application. K
 - Block page, lockout, repeated 5xx or unexpected data: stop that test and report it.
 
 ## Execution Steps
-1. State target, accounts and exclusions in one line. Ask for two accounts of one role and one of a higher role; say what stays untested without them.
+1. State target, accounts and exclusions in one line and open the target in the same turn. Missing accounts do not delay it: ask with the first results for two of one role and one of a higher role.
 2. Map before attacking. Rank hypotheses by impact and evidence, not by this table's order.
 3. For each one write: *if X is flawed, Y will differ*. Send a control and a variant that change one thing; compare status, length, a body marker and time. Repeat once to discard noise, then try to refute it.
 4. Record E1, E2… with request, account, decisive response excerpt and time; use `adam-work/evidence/` when available.

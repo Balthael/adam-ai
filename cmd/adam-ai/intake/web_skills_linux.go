@@ -11,6 +11,9 @@ import (
 //go:embed skills/adam-web-*/SKILL.md
 var webSkills embed.FS
 
+// webInstructions closed the contract of v0.1.6-preview.5 and .6. It is kept to
+// recognize and upgrade those definitions. Do not edit it.
+//
 //go:embed project_core/web-assessment.md
 var webInstructions string
 
@@ -53,6 +56,7 @@ func productionSkillIDs() []string {
 	return ids
 }
 
+// userReviewBody is the user contract up to v0.1.6-preview.4.
 func userReviewBody() string {
 	return userReviewInstructions + "\n" + defensiveReview + "\n" + httpReviewInstructions + "\n" + httpRetestInstructions
 }

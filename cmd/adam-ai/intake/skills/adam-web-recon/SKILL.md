@@ -28,7 +28,7 @@ Use to build or extend the attack surface of a named web application.
 1. `browser_navigate`, then `browser_snapshot` and `browser_network_requests`. Use `browser_network_request` for headers and bodies that matter. Repeat for each role.
 2. Request the cheap, high-value files one by one: `/robots.txt`, `/sitemap.xml`, `/.well-known/security.txt`, `/.well-known/openid-configuration`, and an invented path for the error baseline.
 3. Read first-party scripts (`browser_network_requests` with `static: true`, then the response body) for routes, parameters, roles, feature flags, hosts, keys and `sourceMappingURL`. Classify a key by what it grants; public client identifiers are not secrets.
-4. If the operator browses through Burp, use `get_proxy_http_history_regex` with the target host. Never read unrelated history.
+4. With Burp connected, `get_proxy_http_history_regex` limited to the target host shows what the browser, or the operator, already sent. Never read unrelated history.
 5. Infer technology from at least two independent signals (headers, cookie names, error format, asset paths). Give a version only when the server states it, and a known vulnerability only as a lead: version, affected range and the precondition to check.
 6. For every entry point record: method, path, parameters (query, body, header, cookie, path segment), authentication, role, object identifiers, content type, state change and where input reappears.
 

@@ -30,7 +30,7 @@ func TestReleasedProjectDefinitionUpgradesToWorkDrafts(t *testing.T) {
 			released.resource.documentProposal, released.resource.contextualSkills = true, true
 			released.resource.agent.Skills = append(append([]string(nil), projectSkillIDs[:]...), httpTransportID, cookieReviewID)
 			released.resource.body = projectReviewBody()
-			released.resource.workDrafts = false
+			released.resource.workDrafts = noDrafts
 			if got := fmt.Sprintf("%x", sha256.Sum256([]byte(released.resource.content(model)))); got != want {
 				t.Fatalf("not the released definition: %s", got)
 			}
@@ -79,7 +79,7 @@ func TestV016DefinitionUpgradesToFileToolWording(t *testing.T) {
 			released.resource.documentProposal, released.resource.contextualSkills = true, true
 			released.resource.agent.Skills = append(append([]string(nil), projectSkillIDs[:]...), httpTransportID, cookieReviewID)
 			released.resource.body = projectReviewBody()
-			released.resource.workDrafts, released.resource.workDraftsV016 = true, true
+			released.resource.workDrafts = drafts0160
 			if got := fmt.Sprintf("%x", sha256.Sum256([]byte(released.resource.content(model)))); got != want {
 				t.Fatalf("not the v0.1.6-preview definition: %s", got)
 			}

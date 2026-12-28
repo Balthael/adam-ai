@@ -163,16 +163,7 @@ func (s Site) coreSites(cfg CoreConfig) ([]Site, error) {
 			selected, err = s.ForResource(string(id), ref)
 			selected.resource.documentProposal = s.project && id == core.OrchestratorID
 			if s.production() && id == core.OrchestratorID {
-				selected.resource.contextualSkills = true
-				selected.resource.mcpTools = true
-				selected.resource.workDrafts = selected.resource.documentProposal
-				selected.resource.description = reviewDescription
-				selected.resource.agent.Objective = reviewObjective
-				selected.resource.body = projectReviewBody() + "\n" + webInstructions
-				if s.userRoot != "" {
-					selected.resource.body = userReviewBody() + "\n" + webInstructions
-				}
-				selected.resource.agent.Skills = productionSkillIDs()
+				selected.resource.useCurrentContract()
 			}
 		}
 		if err != nil {
