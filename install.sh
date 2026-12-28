@@ -2,12 +2,13 @@
 # Install the Adam-AI executable only. Core is a separate, interactive approval.
 set -euo pipefail
 umask 077
-version=v0.1.6-preview.7
+version=v0.1.6-preview.8
 asset="adam-ai-${version}-linux-amd64.tar.gz"
 repository=github.com/Balthael/adam-ai
 # Trust anchors belong to this checkout, not to the download or a mutable "latest" URL.
-archive_sha=0645350433e8a0171ad37d94d8657d52249fae2222e364b372f7a3c2165baecd
-binary_sha=feed6a933797a73a98ae911714b0d5f1c396f92b94fa8fb63edafa93b448ea4c
+archive_sha=9d4ed0914e3bf9e335b5931c275b9168fde8219ca504b1a2d88eab68ce11b319
+binary_sha=0deabfdb0723b49e6faea8894274c96136fda7e2c826ffc6009fb105ca11c25c
+previous_v016_7_sha=feed6a933797a73a98ae911714b0d5f1c396f92b94fa8fb63edafa93b448ea4c
 previous_v016_6_sha=18fb22ee6bc1c9fc1d688a558755fa188a062d47f64af8b2e8287bac30cf5842
 previous_v016_5_sha=9f1be506b72010e72f15498bdf99aeca4b9cbef137c013f336f52419321e7258
 previous_v016_4_sha=f4af7128e28b7dec22ea846a429668ef0dc7849766b45ae760093497cf92e1e3
@@ -96,7 +97,7 @@ if [[ -e $target || -L $target ]]; then
         else
             action=Actualizado
         fi ;;
-        "$previous_mvp_sha"|"$previous_preview_sha"|"$previous_v011_sha"|"$previous_v012_sha"|"$previous_v013_sha"|"$previous_v013_1_sha"|"$previous_v014_sha"|"$previous_v014_1_sha"|"$previous_v016_sha"|"$previous_v016_1_sha"|"$previous_v016_2_sha"|"$previous_v016_3_sha"|"$previous_v016_4_sha"|"$previous_v016_5_sha"|"$previous_v016_6_sha") action=Actualizado ;;
+        "$previous_mvp_sha"|"$previous_preview_sha"|"$previous_v011_sha"|"$previous_v012_sha"|"$previous_v013_sha"|"$previous_v013_1_sha"|"$previous_v014_sha"|"$previous_v014_1_sha"|"$previous_v016_sha"|"$previous_v016_1_sha"|"$previous_v016_2_sha"|"$previous_v016_3_sha"|"$previous_v016_4_sha"|"$previous_v016_5_sha"|"$previous_v016_6_sha"|"$previous_v016_7_sha") action=Actualizado ;;
         *) fail "Ejecutable anterior no reconocido; se conserva $target. Revisa su procedencia antes de moverlo." ;;
     esac
 fi
@@ -113,8 +114,7 @@ if [[ $action != 'Ya instalado' ]]; then
     ready=
 fi
 printf '%s: Adam-AI %s en %s\n' "$action" "$version" "$target"
-# This clone is not the operator's project, so its permissions are not checked here.
-printf '%s\n' 'Siguiente paso: entra en la carpeta de tu proyecto, ejecuta adam-ai y elige «Start installation».'
+printf '%s\n' 'Siguiente paso: ejecuta adam-ai y elige «Start installation». Una vez basta para todas tus carpetas.'
 case ":${PATH:-}:" in
     *":$bin:"*) if [[ $(command -v adam-ai || :) != "$target" ]]; then
         printf 'Otro adam-ai tiene prioridad en PATH. Usa %s o antepón ~/.local/bin a PATH.\n' "$target"

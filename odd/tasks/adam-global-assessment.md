@@ -1,0 +1,39 @@
+# One approval per assessment, project memory and everything global
+Base: `v0.1.6-preview.7` (`456354b94`), detached worktree `preview6-defensive`. Commit, push, tag and release need separate owner authorization.
+Tests: functional tests run here (`umask 022`, `cd cmd/adam-ai`, `GOWORK=off go test ./...`; native host with `ADAM_TEST_OPENCODE_ELF`). Anything that tests a target is for the operator, in Kali with OpenAI.
+
+## Specs
+- S1 · «me pide muchas aprobaciones, no quiero estar dando aprobaciones, una sola aprobacion y que el agente haga el resto»: one prompt at the start covers the calls that stay on the approved hosts, the project memory and the notes under `adam-work/`, until it expires. It names targets, tools and limits, can be revoked and is checked by the plugin on every call, not by the model.
+- S2 · Accepted table. Still asks: another host, demonstrating an impact, Burp settings, and brute force, denial of service or changes to other people's data. `adam-ai.md` states the rule.
+- S3 · Accepted with «si»: Adam uses the project memory. It looks at the start, saves scope, hypotheses, candidate findings and pending work, and leaves a summary; `mem_context`, `mem_session_summary`, `mem_update` and `mem_judge` are added. Never passwords, cookies or tokens; memory is not evidence or authorization. One private store per folder stays.
+- S4 · «recuerda que la configuracion debe ser global, si requiero hacer otra prueba, creo otra carpeta y ya debo tener todo de adam en esa carpeta»: agent, skills, servers, approval, memory, `adam-work/` drafts and the Daybreak setting come from one user installation. A new folder needs no installer, also with `umask 0002`.
+- S5 · «todas las pruebas que intenten hacer pentesting o hacking ethico las hago yo, ya que uso un modelo aprobado para tal fin, pero puedes hacer las pruebas necesarias de funcionamiento del codigo».
+- S6 · «revisa porque gentle-ai instala un AGENTS.md […] revisalo, leelo y aptemos lo que podamos usar, que personalidad le damos, uso de memoria, todo esto como lo integramos con adam?»: Adam has its own character and the useful memory rules in its definition, installs no `AGENTS.md`, and keeps its tools, memory, approvals and limits when the host adds one.
+
+## Tasks
+- T1 · S1, S2 · inline, done, uncommitted · plugin, agent rule, contract, upgrade of the released plugin and definitions. Risk: item 2 (permission decisions) and item 3 (contract).
+- T2 · S3 · inline, done, uncommitted · memory tools and protocol. Risk: item 3.
+- T3 · S4 · inline, done, uncommitted · drafts for the user agent, personal folders, Daybreak option, installer defaults. Risk: item 2 (folder check) and item 3.
+- T4 · S2, S5 · inline, done, uncommitted · `adam-ai.md`, ADR, guide, version, local package.
+- T5 · S6 · inline, done, uncommitted · character, precedence over a host `AGENTS.md`, memory rules, ADR 0011. Risk: item 3 (contract).
+
+## Log
+L1 · 2026-12-28 · Owner, after the first real run of .7 on Kali, verbatim: «la prueba inicial funciono, pero me pide muchas aprobaciones, no quiero estar dando aprobaciones, una sola aprobacion y que el agente haga el resto»
+L2 · 2026-12-28 · Owner, verbatim: «revisa como llama gentle-ai a emgram , quiero ver como lo estamos llamando nosotros para la memoria persistente», and to building both changes: «si, pero recuerda que la configuracion debe ser global, si requiero hacer otra prueba, creo otra carpeta y ya debo tener todo de adam en esa carpeta»
+L3 · Contradiction raised before changing the product: `adam-ai.md` §18 ties an approval to a target, a tool and limits, and §2 discards an autonomous agent without human control. Resolved with a bounded approval: exact hosts, listed tools, four hours and 500 calls by default, revocable, and a prompt for the rest.
+L4 · Read in OpenCode 2.4.3: a configured `deny` is final and never reaches the `evaluate` hook; the hook can turn `ask` into `allow` and back; MCP calls carry their input in `metadata.input`; a request without `save` patterns stores nothing on Allow always.
+L5 · Written and compiled, no test executed (S5). The `.7` definitions have four literal digests in `mcp_tools_linux_test.go`; the same method reproduces the four published for `.5`.
+L6 · Asking only to open, look at or map a site is now an observation without probes, as promised to the owner after the first run.
+L7 · The evidence archive (palette: register, archive, resume) stays per folder: OpenCode loads its dialog from the folder. It is an option, off unless the folder already has it.
+L8 · 2026-12-28 · Owner, verbatim: «si, todas las pruebas que intenten hacer pentesting o hacking ethico las hago yo, ya que uso un modelo aprobado para tal fin, pero puedes hacer las pruebas necesarias de funcionamiento del codigo. Antes de haceer push con los cambios implementados revisa porque gentle-ai instala un AGENTS.md, en este caso donde estamos desarrollando para opencode lo instalo aqui /home/balthael/.config/opencode revisalo, leelo y aptemos lo que podamos usar, que personalidad le damos, uso de memoria, todo esto como lo integramos con adam?»
+L9 · Independent verifier, first round: six blockers. A test not updated; an excluded path that stopped counting once the browser was on it or when encoded; Burp requests that named another host or overrode the method; a saved approval applied to files; literal addresses missed in `browser_evaluate`. Each has a case seen failing before the fix.
+L10 · Found only by running it in OpenCode 2.4.3 with a scripted model: after `/adam-revoke`, an earlier Allow always let the browser go on. A session that had an assessment now ignores saved approvals.
+L11 · Found only with the real servers: Engram answers `unknown_project` in a folder without memory. The contract explains it.
+L12 · Evidence: full suite green with `umask 022` (with `0002` the older fixtures fail by design: they create group-writable folders); approval, exclusions, revocation and other agents in real OpenCode, on a new and an upgraded profile; real installation in a disposable HOME from a `0775` folder; Engram persists between sessions and not between folders; the published `.7` binary upgraded to this one.
+L13 · OpenCode loads the global `AGENTS.md` for every agent, after its definition, and does not resolve conflicts (`instruction-discovery.ts`, `config/plugin/instruction.ts`, v2.4.3).
+L14 · Recheck: the six blockers closed, none introduced. Three crafted variants it reported were closed too, each seen failing first: dot segments and repeated slashes in an excluded path, a host with extra characters, and a second request in the body.
+L15 · Local package `dist/v0.1.6-preview.8`, reproducible build: archive and executable superseded by L18. Both installer scripts pass. Next: owner authorization, commits, native review, tag, prerelease, push and CI.
+L16 · 2026-12-28 · Owner authorized publishing `.8`: commits, tag, prerelease and push to `main`, without force push and without touching earlier versions. Native review consent is asked separately. Commits: T1, T2 and T5 in the first; T3 in the second; T4 in the third.
+L17 · Native review. First candidate: one CRITICAL, corroborated: `/admin/*` looked excluded and excluded nothing. Its single correction fixed that and was rejected for losing dot segments, so that lineage ended without approval. The cause was fixed with the owner's consent for a new candidate (`5fc65b726`), which was approved and acknowledged.
+L18 · Final package: archive `9d4ed091…`, executable `0deabfdb…`.
+L19 · Follow-ups for the next version, not blocking: a tab or line break inside an excluded address; a page that navigates by itself between two calls; line breaks inside an HTTP/2 header value; a character class after the host in a history pattern; the project registration of Engram keeps three tools while the contract names seven.
