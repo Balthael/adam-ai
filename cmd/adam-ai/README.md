@@ -356,15 +356,9 @@ With `umask 0002`, common on Kali, a new folder is `0775`. The servers accept it
 
 A folder where an earlier version installed Adam has its own definition, which wins over the user's: run **Start installation** there once to update it.
 
-### OpenAI Daybreak Blue
+### Model and provider
 
-If OpenAI approved your account for it, turn on **OpenAI Daybreak Blue** in **Start installation**. It adds this entry to your OpenCode settings, for every folder, and changes nothing else. If you turned that model off, Adam leaves your settings alone:
-
-```json
-{"providers":{"openai":{"models":{"gpt-6-sol":{"disabled":false,"body":{"access_programs":{"cyber":"daybreak_blue"}}}}}}}
-```
-
-It grants no access: OpenAI decides, and may still refuse a request. A different value of yours is kept. To stop using it, remove the entry.
+Adam works with the model you choose in OpenCode (`/models`), from any provider. The installer does not ask for one or change provider settings. Adam's permissions are the same with every model; what a model accepts or refuses depends on its provider.
 
 ### Notes on each server
 

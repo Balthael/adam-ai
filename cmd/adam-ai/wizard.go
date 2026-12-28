@@ -22,7 +22,6 @@ type wizard struct {
 	items         []wizardItem // one per integration, then the options below
 	proxy         string       // address of the browser route
 	routeUnread   bool         // the earlier route could not be read yet
-	hadDaybreak   bool         // the settings already asked for it
 	user, project *agentSetup
 	path, note    string // project directory, or why it is not offered
 	userPlan      setupPlan
@@ -42,15 +41,11 @@ type wizard struct {
 // Options after the integrations. Everything but the archive is for the user
 // and serves every folder.
 const (
-	routeOption = iota
-	daybreakOption
+	routeOption   = iota
 	archiveOption // only when started inside a folder
 )
 
-const (
-	daybreakStep = "OpenAI Daybreak Blue"
-	archiveStep  = "Evidence archive in this folder"
-)
+const archiveStep = "Evidence archive in this folder"
 
 type wizardItem struct {
 	label string
@@ -84,9 +79,7 @@ func (f *setupFlow) wizardStart() {
 	for i, name := range integrationNames {
 		w.items = append(w.items, wizardItem{name + " — " + integrationNotes[i], true})
 	}
-	w.hadDaybreak = w.user.daybreak != nil && w.user.daybreak()
-	w.items = append(w.items, w.route(true),
-		wizardItem{"OpenAI Daybreak Blue with " + daybreakModel + " — only if OpenAI approved you", w.hadDaybreak})
+	w.items = append(w.items, w.route(true))
 	if w.path, err = w.project.selectProject(); err == nil {
 		w.project.workspace = w.path
 		// An earlier installation here has its own definition of Adam, which wins
@@ -347,12 +340,6 @@ func (f *setupFlow) wizardReview() {
 	if !w.selected(playwrightMCP) {
 		lines = append(lines, "Playwright is not selected: its route, through Burp or direct, stays as it was.")
 	}
-	switch {
-	case w.option(daybreakOption):
-		lines = append(lines, "OpenAI: requests to "+daybreakModel+" will ask for Daybreak Blue, in every folder. It grants no access: OpenAI must have approved your account.")
-	case w.hadDaybreak:
-		lines = append(lines, "OpenAI: Daybreak Blue stays in your OpenCode settings. To stop using it, remove it there.")
-	}
 	lines = append(lines, "Your settings are kept. Adam adds only its own entries and a small plugin.")
 	for _, p := range []setupPlan{w.userPlan, w.projectPlan} {
 		lines = append(lines, p.migrations...)
@@ -378,9 +365,6 @@ func (w *wizard) plan() {
 	_, names := w.integrations()
 	for _, name := range names {
 		w.steps = append(w.steps, wizardStep{name: name})
-	}
-	if w.option(daybreakOption) {
-		w.steps = append(w.steps, wizardStep{name: daybreakStep})
 	}
 }
 
@@ -458,21 +442,10 @@ func (w *wizard) run(ctx context.Context) {
 		w.refreshProject()
 		apply(archiveStep, w.project, w.projectPlan)
 	}
-	if ids, _ := w.integrations(); len(ids) != 0 && ctx.Err() == nil {
-		w.runServers(ctx, ids)
+	ids, _ := w.integrations()
+	if len(ids) == 0 || ctx.Err() != nil {
+		return
 	}
-	// Last: the servers' plan expects the settings it reviewed.
-	if w.option(daybreakOption) && ctx.Err() == nil {
-		w.set(daybreakStep, "running", "")
-		if err := w.user.enableDaybreak(); err != nil {
-			w.set(daybreakStep, "failed", err.Error())
-		} else {
-			w.set(daybreakStep, "ok", "")
-		}
-	}
-}
-
-func (w *wizard) runServers(ctx context.Context, ids []int) {
 	w.panel.step = func(i int, state, detail string) { w.set(integrationNames[i], state, detail) }
 	w.panel.apply(ctx)
 	if w.panel.failed != "" {

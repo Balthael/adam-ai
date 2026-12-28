@@ -373,7 +373,11 @@ func TestGuidedInstallStopsOnAConflict(t *testing.T) {
 func TestGuidedInstallIsForEveryFolder(t *testing.T) {
 	x := newWizardFixture(t, 0)
 	x.enter()
-	x.want("[ ] "+archiveChoice, "[ ] OpenAI Daybreak Blue")
+	// Five servers, the browser route and the archive. The operator chooses the
+	// model and its provider in OpenCode, not here.
+	if s := x.want("[ ] " + archiveChoice); strings.Count(s, "[x] ")+strings.Count(s, "[ ] ") != len(integrationNames)+2 {
+		t.Fatal("unexpected options:\n" + s)
+	}
 	x.choose("Continue")
 	x.approve()
 	x.want("Done!", "Run opencode in any folder")
@@ -386,6 +390,9 @@ func TestGuidedInstallIsForEveryFolder(t *testing.T) {
 		if !strings.Contains(string(b), want) {
 			t.Error("the user agent lacks", want)
 		}
+	}
+	if raw, err := os.ReadFile(filepath.Join(x.home, ".config/opencode/opencode.jsonc")); err != nil || strings.Contains(string(raw), `"providers"`) {
+		t.Fatal("the installation changed a provider:", err, string(raw))
 	}
 	x.choose("Main menu")
 	x.choose("Start installation")

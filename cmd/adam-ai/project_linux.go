@@ -55,8 +55,6 @@ func ecosystemSetup(cwd func() (string, error), home, config, state string) *age
 		return groupWritable(cwd, home, config, state, project, approved)
 	}
 	a.browserProxy = func() (string, bool, error) { return savedBrowserProxy(home, os.Getenv("XDG_DATA_HOME")) }
-	a.daybreak = func() bool { return userDaybreak(home, config) }
-	a.enableDaybreak = func() error { return enableDaybreak(home, config) }
 	a.openUserMCP = func() (*mcpPanel, error) {
 		site, e := intake.NewUserSite(home, config, state)
 		if e != nil {
