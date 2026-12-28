@@ -2,6 +2,8 @@
 
 Instala **Adam-Orchestrator** una vez para tu usuario y selecciónalo desde distintos proyectos de OpenCode. Sus skills interpretan evidencia HTTP ya aportada; no escanean objetivos, conectan Burp ni comparten datos entre proyectos.
 
+**Novedad en [v0.1.6-preview.6](docs/releases/v0.1.6-preview.6.md):** corrige la actualización de proyectos instalados con `v0.1.4-preview.1` o anterior, que se detenía sin cambiar nada. Adam, sus skills y sus permisos no cambian.
+
 **Novedad en [v0.1.6-preview.5](docs/releases/v0.1.6-preview.5.md):** diez skills de pentest web y navegador visible también al entrar por SSH.
 
 **Novedad en [v0.1.6-preview.4](docs/releases/v0.1.6-preview.4.md):** Playwright abre un navegador visible con internet, para ver cómo trabaja Adam, y una petición clara ya no necesita confirmarse dos veces.
@@ -27,7 +29,7 @@ cd adam-ai
 Si ya tienes el paquete, puedes usar ese mismo instalador sin red:
 
 ```sh
-./install.sh --local /ruta/al/adam-ai-v0.1.6-preview.5-linux-amd64.tar.gz
+./install.sh --local /ruta/al/adam-ai-v0.1.6-preview.6-linux-amd64.tar.gz
 ```
 
 **Linux amd64:** Bash, GNU tar, gzip, coreutils y `flock`. Para clonar necesitas Git; la descarga pública usa `curl` anónimo, sin `gh`. Para una release privada, `./install.sh --private` pide permiso antes de usar una sesión existente de GitHub CLI. No hay cambio automático a credenciales si falla la descarga pública. Las tres vías verifican las mismas huellas del paquete y del ejecutable, e instalan solo `~/.local/bin/adam-ai`. No necesitas Go ni `sudo`.
