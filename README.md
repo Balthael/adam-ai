@@ -1,6 +1,8 @@
 # Adam-AI
 
-Instala **Adam-Orchestrator** una vez para tu usuario y selecciónalo desde distintos proyectos de OpenCode. Sus skills interpretan evidencia HTTP ya aportada; no escanean objetivos, conectan Burp ni comparten datos entre proyectos.
+Instala **Adam-Orchestrator** una vez para tu usuario y selecciónalo desde distintos proyectos de OpenCode. Dirige pruebas de penetración web de los objetivos autorizados que nombras y revisa la evidencia que le aportas. OpenCode pide tu aprobación antes de cada llamada al navegador, a Burp o a los demás MCP, y Adam no comparte datos entre proyectos.
+
+**Novedad en [v0.1.6-preview.7](docs/releases/v0.1.6-preview.7.md):** pedir un pentest de un objetivo inicia una prueba ofensiva, no una revisión de documentos, y Playwright puede enviar su tráfico por Burp.
 
 **Novedad en [v0.1.6-preview.6](docs/releases/v0.1.6-preview.6.md):** corrige la actualización de proyectos instalados con `v0.1.4-preview.1` o anterior, que se detenía sin cambiar nada. Adam, sus skills y sus permisos no cambian.
 
@@ -29,7 +31,7 @@ cd adam-ai
 Si ya tienes el paquete, puedes usar ese mismo instalador sin red:
 
 ```sh
-./install.sh --local /ruta/al/adam-ai-v0.1.6-preview.6-linux-amd64.tar.gz
+./install.sh --local /ruta/al/adam-ai-v0.1.6-preview.7-linux-amd64.tar.gz
 ```
 
 **Linux amd64:** Bash, GNU tar, gzip, coreutils y `flock`. Para clonar necesitas Git; la descarga pública usa `curl` anónimo, sin `gh`. Para una release privada, `./install.sh --private` pide permiso antes de usar una sesión existente de GitHub CLI. No hay cambio automático a credenciales si falla la descarga pública. Las tres vías verifican las mismas huellas del paquete y del ejecutable, e instalan solo `~/.local/bin/adam-ai`. No necesitas Go ni `sudo`.
@@ -52,7 +54,7 @@ Entra en la carpeta de tu proyecto y ejecuta `adam-ai`. Muévete con **↑/↓**
 
 Necesitas OpenCode V2 (comprobado con **2.4.3**). No cambies tu agente predeterminado.
 
-1. **Start installation → Continue.** Todo está seleccionado: Engram, CodeGraph, Playwright, Burp Suite, Interactsh y los borradores del proyecto actual. **Enter** sobre un componente lo quita o lo vuelve a poner. Adam-AI Core se incluye siempre.
+1. **Start installation → Continue.** Todo está seleccionado: Engram, CodeGraph, Playwright, Burp Suite, Interactsh, el envío de Playwright por Burp y los borradores del proyecto actual. **Enter** sobre un componente lo quita o lo vuelve a poner. Adam-AI Core se incluye siempre.
 2. Si aparece **Fix folder permissions**, acéptalo solo si esas carpetas son tuyas. Con `umask 0002`, habitual en Kali, el grupo puede escribir en ellas y Adam no las usa hasta corregirlo. Solo quita ese permiso de las rutas mostradas y solo lo ofrece si nadie más pertenece a tu grupo.
 3. **Review and confirm → Install.** Hasta aquí no se ha instalado nada. Verás el progreso y, al final, qué se instaló, qué falló y por qué.
 4. Instala la extensión **MCP Server** dentro de Burp, abre `opencode` en tu proyecto y elige `adam-orchestrator`. En `/mcps` deben aparecer conectados los cinco `adam_user_*`; Burp, solo si está abierto con su extensión. Conectar no concede permisos: Adam pregunta antes de usarlos. Consulta la [guía de los MCP](cmd/adam-ai/README.md#user-mcp-integrations-default).
