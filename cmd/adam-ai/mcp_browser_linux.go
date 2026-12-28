@@ -193,7 +193,11 @@ func displayCookie(b []byte, number string) (name, data string) {
 // desktop, a visible window. It mounts no project, profile or HOME, and the
 // browser profile lives in memory. --share-net also exposes loopback services
 // and abstract Unix sockets.
-func browserCommand(pkg string, desktop []string) []string {
+//
+// With a proxy, every page goes through it and its certificates are accepted:
+// Burp signs each HTTPS site with its own authority. The proxy is on this
+// machine, so checking the real certificate is then up to Burp.
+func browserCommand(pkg string, desktop []string, proxy string) []string {
 	cmd := []string{"/usr/bin/bwrap", "--unshare-all", "--share-net", "--die-with-parent", "--new-session", "--clearenv",
 		"--setenv", "PATH", "/usr/bin", "--setenv", "HOME", "/tmp", "--tmpfs", "/tmp", "--dev", "/dev", "--proc", "/proc",
 		"--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/bin", "/bin",
@@ -203,6 +207,9 @@ func browserCommand(pkg string, desktop []string) []string {
 	cmd = append(cmd, "/bin/sh", "-c", `printf %s "$0" >/tmp/browser.json && exec "$@"`, browserPace,
 		"/tool/bin/node", "/tool/node_modules/@playwright/mcp/cli.js",
 		"--browser", "firefox", "--isolated", "--executable-path", "/tool/browser/firefox", "--config", "/tmp/browser.json")
+	if proxy != "" {
+		cmd = append(cmd, "--proxy-server", "http://"+proxy, "--ignore-https-errors")
+	}
 	if len(desktop) == 0 {
 		cmd = append(cmd, "--headless")
 	}

@@ -27,6 +27,7 @@ type mcpPanel struct {
 	failed  string                            // why nothing was registered
 	missing string                            // host dependency the operator must install
 	kept    []string                          // registrations left as they were
+	proxy   *bool                             // send Playwright through Burp; nil keeps the saved choice
 }
 
 func (p *mcpPanel) selectedNames() []string {

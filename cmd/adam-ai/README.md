@@ -304,7 +304,7 @@ per-request permission screens remain in the private acceptance launchers.
 |---|---|---|
 | `adam_user_engram` | Pinned binary, one private store per project | Nothing |
 | `adam_user_codegraph` | Pinned bundle; indexes each project you open in private storage | Nothing |
-| `adam_user_playwright` | Pinned Node, MCP package and Firefox, with network access and a visible window | Nothing |
+| `adam_user_playwright` | Pinned Node, MCP package and Firefox, with network access and a visible window | Keep Burp open if its traffic goes through Burp |
 | `adam_user_burp` | Only the registration of `http://127.0.0.1:9876/mcp` | Install PortSwigger's extension inside Burp |
 | `adam_user_interactsh` | Pinned CPython 3.12 and `rek7/interactsh-mcp` 0.1.1, a community server | Nothing, or set your own server |
 
@@ -314,6 +314,12 @@ per-request permission screens remain in the private acceptance launchers.
 
 **Playwright.** The browser opens on your desktop, so you can watch Adam navigate, type and click; each action is slowed slightly. It needs a local X display, which Wayland desktops also provide. If you started OpenCode over SSH, Adam looks for the desktop session of your own account on that machine and opens the window there, not on the computer you connect from. Log in to that desktop first. Without one it runs without a window. It uses its own Firefox and an in-memory profile: none of your cookies, passwords, project or HOME files are available. It can reach the internet, your local network and loopback services such as Burp's proxy. Showing a window means sharing your X display: a page that took over the browser could then see your screen and send keys or clicks to other windows, including a terminal. Even without a window it shares abstract Unix sockets with your session. Visit untrusted targets from a test VM. Adam cannot use the tool that runs arbitrary browser code. The project-only registration keeps the earlier browser, without network or window.
 
+**Browser traffic in Burp.** With **Send Playwright through Burp** on in **Start installation**, Adam's browser uses Burp's proxy at `127.0.0.1:8080`, so its requests appear in **Proxy → HTTP history**. Applications on `localhost` have not been checked. It is on by default when Playwright and Burp are both selected; an installation from an earlier version keeps connecting directly until you run **Start installation** again.
+
+- **Open Burp first, with Intercept off.** With Burp closed the browser does not fall back to a direct connection, so pages do not load. With Intercept on, pages wait for you.
+- **HTTPS works without installing Burp's certificate.** This browser accepts any certificate while it uses the proxy, so an invalid certificate of the site is not shown there: check it in Burp.
+- **Another port:** write one line such as `127.0.0.1:8081` in `${XDG_DATA_HOME:-~/.local/share}/adam-ai/mcp-tools/playwright-proxy`; `direct` connects without Burp. Only a proxy on this machine is accepted. Restart OpenCode after a change.
+
 Try: "Open http://testfire.net in the browser, show me the login form and sign in with jsmith / demo1234". Use **Allow once** for each step.
 
 **Interactsh.** ProjectDiscovery publishes no MCP server. This one runs sandboxed without your project, profile or HOME, but it has internet access and can reach services on your loopback address and abstract Unix sockets. Callbacks go through a random public `oast.*` server, whose operator can see them. To use yours, export `INTERACTSH_SERVER` and `INTERACTSH_TOKEN` before starting OpenCode. The server accepts another hostname as a call argument and would send it the same token: check the `server` value before approving `create_session`.
@@ -322,7 +328,7 @@ Try: "Open http://testfire.net in the browser, show me the login form and sign i
 
 ## Web testing skills
 
-Ask Adam to test a web application you are authorized to assess, in ordinary language. It loads `adam-web-assessment`, plans the work and calls one specialist at a time.
+Ask Adam to test a web application you are authorized to assess, in ordinary language. Naming the target and asking for a test is enough to start: Adam does not ask for the authorization again or answer with a passive review. Your model's provider applies its own policy, which Adam cannot change. It loads `adam-web-assessment`, plans the work and calls one specialist at a time.
 
 | Skill | Covers |
 |---|---|

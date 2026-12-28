@@ -100,7 +100,7 @@ func TestBrowserIsVisibleAndConfined(t *testing.T) {
 	t.Setenv("DISPLAY", ":64973")
 	for _, path := range []string{authority, link} {
 		t.Setenv("XAUTHORITY", path)
-		visible := browserCommand("/pkg", desktopArguments(home))
+		visible := browserCommand("/pkg", desktopArguments(home), "")
 		text := strings.Join(visible, " ")
 		for _, want := range []string{"--share-net", "--clearenv", "--isolated", "/etc/resolv.conf", "--setenv DISPLAY :64973", "--ro-bind " + authority + " /tmp/.Xauthority", "slowMo"} {
 			if !strings.Contains(text, want) {
@@ -125,7 +125,7 @@ func TestBrowserFallsBackToNoWindow(t *testing.T) {
 	home := t.TempDir()
 	headless := func(why string) {
 		t.Helper()
-		if cmd := browserCommand("/pkg", desktopArguments(home)); !slices.Contains(cmd, "--headless") || strings.Contains(strings.Join(cmd, " "), "X11-unix") {
+		if cmd := browserCommand("/pkg", desktopArguments(home), ""); !slices.Contains(cmd, "--headless") || strings.Contains(strings.Join(cmd, " "), "X11-unix") {
 			t.Errorf("%s: %v", why, cmd)
 		}
 	}
@@ -159,7 +159,7 @@ func TestBrowserFallsBackToNoWindow(t *testing.T) {
 	fakeDisplay(t, "64977", "")
 	t.Setenv("DISPLAY", ":64977")
 	t.Setenv("XAUTHORITY", "")
-	if slices.Contains(browserCommand("/pkg", desktopArguments(home)), "--headless") {
+	if slices.Contains(browserCommand("/pkg", desktopArguments(home), ""), "--headless") {
 		t.Error("no window on a display that accepts the connection")
 	}
 }

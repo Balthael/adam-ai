@@ -28,6 +28,7 @@ type wizardFixture struct {
 
 func newWizardFixture(t *testing.T, group os.FileMode) *wizardFixture {
 	t.Helper()
+	t.Setenv("XDG_DATA_HOME", "") // Never the operator's own choices.
 	root := mcpFixtureRoot(t)
 	home, config, _ := globalMCPFixture(t, root, "/opt/fixture-adam")
 	project := filepath.Join(home, "engagement")

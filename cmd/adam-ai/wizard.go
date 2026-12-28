@@ -17,7 +17,9 @@ import (
 // review and confirm, progress, result. It reuses the same single-use plans
 // as the advanced screens; nothing is written before the confirmation.
 type wizard struct {
-	items         []wizardItem // one per integration, then the project
+	items         []wizardItem // one per integration, the browser route, then the project
+	proxy         string       // address of the browser route
+	routeUnread   bool         // the earlier route could not be read yet
 	user, project *agentSetup
 	path, note    string // project directory, or why it is not offered
 	userPlan      setupPlan
@@ -66,6 +68,7 @@ func (f *setupFlow) wizardStart() {
 	for i, name := range integrationNames {
 		w.items = append(w.items, wizardItem{name + " — " + integrationNotes[i], true})
 	}
+	w.items = append(w.items, w.route(true))
 	if w.path, err = w.project.selectProject(); err == nil {
 		w.project.workspace = w.path
 		w.items = append(w.items, wizardItem{"Save drafts in this project: " + w.short(w.path)[0], true})
@@ -95,7 +98,29 @@ func (w *wizard) short(paths ...string) (out []string) {
 }
 
 func (w *wizard) selected(i int) bool { return i < len(w.items) && w.items[i].on }
-func (w *wizard) withProject() bool   { return w.selected(len(integrationNames)) }
+func (w *wizard) withProject() bool   { return w.selected(len(integrationNames) + 1) }
+
+// route is the option for the browser's traffic. The earlier choice stands; a
+// browser never configured goes through Burp. A damaged choice is replaced on
+// approval.
+func (w *wizard) route(on bool) wizardItem {
+	w.proxy, w.routeUnread = burpProxy, false
+	if w.user.browserProxy != nil {
+		saved, chosen, err := w.user.browserProxy()
+		w.routeUnread = err != nil
+		if saved != "" {
+			w.proxy = saved
+		} else if chosen {
+			on = false
+		}
+	}
+	return wizardItem{"Send Playwright through Burp — proxy " + w.proxy + ", keep Burp open", on}
+}
+
+// throughBurp needs both servers: without Burp the browser connects directly.
+func (w *wizard) throughBurp() bool {
+	return w.selected(len(integrationNames)) && w.selected(playwrightMCP) && w.selected(burpMCP)
+}
 
 func (w *wizard) integrations() (ids []int, names []string) {
 	for i, name := range integrationNames {
@@ -173,6 +198,9 @@ func (f *setupFlow) wizardKey(key string) bool {
 			f.wizardProblem(err)
 			return true
 		}
+		if i := len(integrationNames); w.routeUnread {
+			w.items[i] = w.route(w.items[i].on) // Readable now.
+		}
 		f.wizardReview()
 	case "wiz-install":
 		if f.screen != "wiz-review" || w.userPlan.conflict != "" || w.projectPlan.conflict != "" {
@@ -237,6 +265,10 @@ func (f *setupFlow) wizardReview() {
 		for i := range w.panel.rows {
 			w.panel.rows[i].selected = w.selected(i)
 		}
+		if w.selected(playwrightMCP) {
+			through := w.throughBurp()
+			w.panel.proxy = &through
+		}
 	}
 	state := func(p setupPlan) string {
 		switch {
@@ -274,6 +306,14 @@ func (f *setupFlow) wizardReview() {
 		}
 		if w.selected(playwrightMCP) {
 			lines = append(lines, "Playwright opens a visible browser with network access. A hostile page that took it over could control your desktop: use a test VM.")
+			if w.throughBurp() {
+				lines = append(lines, "Its traffic goes through Burp at "+w.proxy+", and it accepts Burp's certificates. With Burp closed no page loads.")
+				if !proxyListens(w.proxy) {
+					lines = append(lines, "Attention: nothing listens on "+w.proxy+" now. Open Burp before you use Adam.")
+				}
+			} else {
+				lines = append(lines, "It connects directly: Burp will not see its traffic.")
+			}
 		}
 		if w.selected(interactshMCP) {
 			lines = append(lines, "Interactsh is a community server and uses public oast.* hosts unless you set your own.")
@@ -281,6 +321,9 @@ func (f *setupFlow) wizardReview() {
 		if w.panel.missing != "" {
 			lines = append(lines, "Attention: "+w.panel.missing)
 		}
+	}
+	if !w.selected(playwrightMCP) {
+		lines = append(lines, "Playwright is not selected: its route, through Burp or direct, stays as it was.")
 	}
 	lines = append(lines, "Your settings are kept. Adam adds only its own entries and a small guard plugin.")
 	for _, p := range []setupPlan{w.userPlan, w.projectPlan} {

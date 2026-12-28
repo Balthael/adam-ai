@@ -76,11 +76,18 @@ func startUserMCP(i int, source, home, data, state string, launch func(string, [
 	entry := isolatedMCP(i, source, packages.Path(), base.Path(), r.Key())
 	if i == playwrightMCP {
 		// Unlike the project registration, this browser has network and a window.
+		proxy, _, e := readBrowserProxy(fmt.Sprintf("/proc/self/fd/%d", pkg.Fd()))
+		if e != nil {
+			return e
+		}
+		if proxy != "" && !proxyListens(proxy) {
+			fmt.Fprintf(os.Stderr, "Adam browser: nothing listens on %s. Open Burp: until then no page will load.\n", proxy)
+		}
 		desktop := desktopArguments(home)
 		if desktop == nil {
 			fmt.Fprintln(os.Stderr, "Adam browser: no local desktop session found; running without a window.")
 		}
-		entry.Command = browserCommand(filepath.Join(packages.Path(), bundleNames[i]), desktop)
+		entry.Command = browserCommand(filepath.Join(packages.Path(), bundleNames[i]), desktop, proxy)
 	}
 	if i != 2 {
 		part := []string{"memory", "index"}[i]

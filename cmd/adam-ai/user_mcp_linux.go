@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/projectpaths"
@@ -180,6 +181,11 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 		}
 		if c.Check() != nil || s.Check() != nil {
 			return stop("User paths changed; no registrations added.")
+		}
+		if p.proxy != nil && slices.Contains(ready, playwrightMCP) {
+			if e := saveBrowserProxy(base, *p.proxy); e != nil {
+				return stop("Not registered: the browser route could not be saved: " + e.Error())
+			}
 		}
 		if e := installMCPGuard(configFD); e != nil {
 			return stop("Not registered: " + e.Error())

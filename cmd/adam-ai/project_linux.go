@@ -54,6 +54,7 @@ func ecosystemSetup(cwd func() (string, error), home, config, state string) *age
 	a.permissions = func(project bool, approved []string) ([]string, error) {
 		return groupWritable(cwd, home, config, state, project, approved)
 	}
+	a.browserProxy = func() (string, bool, error) { return savedBrowserProxy(home, os.Getenv("XDG_DATA_HOME")) }
 	a.openUserMCP = func() (*mcpPanel, error) {
 		site, e := intake.NewUserSite(home, config, state)
 		if e != nil {
