@@ -16,6 +16,7 @@ import (
 
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/core"
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/projectpaths"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/managedownership"
 	"golang.org/x/sys/unix"
 )
 
@@ -315,27 +316,16 @@ func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan
 // the ownership verifier with that release's content; matching bytes alone
 // never authorize an update or withdrawal.
 func (s Site) previewPreviousStaticResource(part Plan, remove bool) (Plan, error) {
-	var previous []string
-	switch s.resource.id {
-	case documentTUIID:
-		previous = []string{"597fbb160b0c73b21157738ba3b0b4800c44b10f3483b58495ece895515c1f1f", "273072095cf654d2756ce9b98f8513b9d634d40a6e8a2c6fe208ff93c146b394"}
-	case documentOperatorID:
-		previous = []string{"12c7be507ddb301f5e1e7d2a7cd8a63cd06a830ef5a61df3ddc0299c0c367c08", "d3f0ea00d149d782303318d803923bb2020e13c0eb32e878c6e57c539744f60f"}
-	case httpReviewID:
-		previous = []string{"76385486142f73840abc19f7ea11c0ee05ff9d9c792f047e0fcdfa8102d4e876"}
-	case cookieReviewID:
-		previous = []string{"c6b1a278fda878e65f8c2365b3c6e28b678ce0079882422d0142f03f8fa15556"}
-	case httpTransportID:
-		previous = []string{"a67c2fa9be9ca93bf95ab8edbe9115af1d6c2a860870cd69ec02db712eb8cd53"}
-	default:
+	_, file, err := inspectPlanned(s.target(), true, part.nodes)
+	if err != nil {
 		return part, errUnrecognizedReceipt
 	}
-	n, bytes, err := inspectPlanned(s.target(), true, part.nodes)
-	if err != nil || !slices.Contains(previous, n.Hash) {
+	released, ok := s.releasedText(string(file))
+	if !ok || !slices.Contains(releasedTexts[s.resource.id], managedownership.Hash([]byte(released))) {
 		return part, errUnrecognizedReceipt
 	}
 	legacy := s
-	legacy.resource.body = string(bytes)
+	legacy.resource.body = string(file)
 	old, err := legacy.Preview(true)
 	if err != nil || old.managed == nil || old.Conflict != "" || !old.Overview().Verified {
 		return part, errUnrecognizedReceipt

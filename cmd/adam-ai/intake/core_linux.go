@@ -183,11 +183,9 @@ func (s Site) coreSites(cfg CoreConfig) ([]Site, error) {
 			// to every other agent's advertised skill catalog. The flat form
 			// has no supporting directory to expose to the model.
 			selected.resource.path = ".opencode/skills/" + selected.resource.id + ".md"
-			selected.resource.body = strings.Replace(selected.resource.body, "\nmetadata:\n", "\nmetadata:\n  opencode/autoinvoke: false\n", 1)
 		}
-		if s.userRoot != "" && selected.resource.id == httpReviewID {
-			selected.resource.body = strings.Replace(httpReviewCommand, "your project instructions", "your Adam-Orchestrator instructions", 1)
-		}
+		released, installed := selected.userEdit()
+		selected.resource.body = strings.Replace(selected.resource.body, released, installed, 1)
 		var deps []model.ComponentID
 		for _, skill := range selected.resource.agent.Skills {
 			deps = append(deps, model.ComponentID(skill))
