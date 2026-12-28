@@ -39,6 +39,17 @@ type Roots struct {
 }
 
 func Open(workspace, home, data, state string) (*Roots, error) {
+	return open(workspace, home, data, state, false)
+}
+
+// OpenPersonal is Open for the servers of a user installation, which only read
+// the workspace. With umask 0002 a new folder is writable by the account's own
+// group; nobody else belongs to it, so that folder is as private as 0755.
+func OpenPersonal(workspace, home, data, state string) (*Roots, error) {
+	return open(workspace, home, data, state, true)
+}
+
+func open(workspace, home, data, state string, personal bool) (*Roots, error) {
 	if !canonical(workspace) || !canonical(home) || within(home, workspace) {
 		return nil, ErrUnsafe
 	}
@@ -59,7 +70,7 @@ func Open(workspace, home, data, state string) (*Roots, error) {
 	if err != nil {
 		return nil, fmt.Errorf("check HOME: %w", err)
 	}
-	r.workspace, err = capture(policy{path: workspace, ownedFrom: workspace})
+	r.workspace, err = capture(policy{path: workspace, ownedFrom: workspace, personalFrom: personalFrom(personal, workspace, home)})
 	if err != nil {
 		r.Close()
 		return nil, fmt.Errorf("check workspace: %w", err)
@@ -209,6 +220,7 @@ func OpenAt(parent *os.File, name string, flags uint64) (*os.File, error) {
 
 type policy struct {
 	path, ownedFrom, privateFrom, mayCreateUnder string
+	personalFrom                                 string // accept the account's private group below this directory
 	outsideGit                                   bool
 }
 
@@ -312,7 +324,7 @@ func (t *Tree) add(path string, file *os.File, crossedHome bool) (err error) {
 	if (!owner && (st.Uid != 0 || within(path, t.p.ownedFrom))) ||
 		(scratch && st.Uid != 0) ||
 		(crossedHome && st.Uid != t.dirs[0].id.owner) ||
-		(st.Mode&0022 != 0 && !sticky) ||
+		(st.Mode&0022 != 0 && !sticky && !t.personal(path, file, st)) ||
 		(t.p.privateFrom != "" && within(path, t.p.privateFrom) && st.Mode&07777 != 0700) {
 		return &unsafeDirectory{path, st.Uid, st.Mode & 07777}
 	}
@@ -337,6 +349,25 @@ func (t *Tree) add(path string, file *os.File, crossedHome bool) (err error) {
 	t.dirs = append(t.dirs, directory{path, file, id})
 	return nil
 }
+
+// personalFrom limits the exception to folders inside HOME; HOME itself and
+// what lies above it keep the strict rule.
+func personalFrom(personal bool, workspace, home string) string {
+	if !personal || workspace == home || !within(workspace, home) {
+		return ""
+	}
+	return home
+}
+
+func (t *Tree) personal(path string, dir *os.File, st unix.Stat_t) bool {
+	from := t.p.personalFrom
+	return from != "" && path != from && within(path, from) && st.Mode&07022 == 0020 &&
+		st.Uid == uint32(os.Geteuid()) && st.Gid == uint32(os.Getegid()) && noDirectoryACL(dir) && accountGroup()
+}
+
+// accountGroup is replaced by tests: the group of the account running them
+// may have other members.
+var accountGroup = PrivateGroup
 
 func outsideGit(dir *os.File) error {
 	if err := unix.Fstatat(int(dir.Fd()), ".git", &unix.Stat_t{}, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, os.ErrNotExist) {

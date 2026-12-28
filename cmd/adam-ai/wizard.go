@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,9 +19,10 @@ import (
 // review and confirm, progress, result. It reuses the same single-use plans
 // as the advanced screens; nothing is written before the confirmation.
 type wizard struct {
-	items         []wizardItem // one per integration, the browser route, then the project
+	items         []wizardItem // one per integration, then the options below
 	proxy         string       // address of the browser route
 	routeUnread   bool         // the earlier route could not be read yet
+	hadDaybreak   bool         // the settings already asked for it
 	user, project *agentSetup
 	path, note    string // project directory, or why it is not offered
 	userPlan      setupPlan
@@ -35,6 +38,19 @@ type wizard struct {
 	frame   int
 	cancel  context.CancelFunc
 }
+
+// Options after the integrations. Everything but the archive is for the user
+// and serves every folder.
+const (
+	routeOption = iota
+	daybreakOption
+	archiveOption // only when started inside a folder
+)
+
+const (
+	daybreakStep = "OpenAI Daybreak Blue"
+	archiveStep  = "Evidence archive in this folder"
+)
 
 type wizardItem struct {
 	label string
@@ -68,12 +84,17 @@ func (f *setupFlow) wizardStart() {
 	for i, name := range integrationNames {
 		w.items = append(w.items, wizardItem{name + " — " + integrationNotes[i], true})
 	}
-	w.items = append(w.items, w.route(true))
+	w.hadDaybreak = w.user.daybreak != nil && w.user.daybreak()
+	w.items = append(w.items, w.route(true),
+		wizardItem{"OpenAI Daybreak Blue with " + daybreakModel + " — only if OpenAI approved you", w.hadDaybreak})
 	if w.path, err = w.project.selectProject(); err == nil {
 		w.project.workspace = w.path
-		w.items = append(w.items, wizardItem{"Save drafts in this project: " + w.short(w.path)[0], true})
+		// An earlier installation here has its own definition of Adam, which wins
+		// over the user's: keep it up to date.
+		_, installed := os.Lstat(filepath.Join(w.path, ".opencode", "agents", "adam-orchestrator.md"))
+		w.items = append(w.items, wizardItem{"Add the evidence archive to this folder: " + w.short(w.path)[0], installed == nil})
 	} else {
-		w.note = "To save drafts for a project, start adam-ai inside its folder."
+		w.note = "Adam works in every folder. To add the evidence archive to one, start adam-ai inside it."
 	}
 	f.wizardSelect()
 }
@@ -98,7 +119,8 @@ func (w *wizard) short(paths ...string) (out []string) {
 }
 
 func (w *wizard) selected(i int) bool { return i < len(w.items) && w.items[i].on }
-func (w *wizard) withProject() bool   { return w.selected(len(integrationNames) + 1) }
+func (w *wizard) option(n int) bool   { return w.selected(len(integrationNames) + n) }
+func (w *wizard) withProject() bool   { return w.option(archiveOption) }
 
 // route is the option for the browser's traffic. The earlier choice stands; a
 // browser never configured goes through Burp. A damaged choice is replaced on
@@ -119,7 +141,7 @@ func (w *wizard) route(on bool) wizardItem {
 
 // throughBurp needs both servers: without Burp the browser connects directly.
 func (w *wizard) throughBurp() bool {
-	return w.selected(len(integrationNames)) && w.selected(playwrightMCP) && w.selected(burpMCP)
+	return w.option(routeOption) && w.selected(playwrightMCP) && w.selected(burpMCP)
 }
 
 func (w *wizard) integrations() (ids []int, names []string) {
@@ -198,7 +220,7 @@ func (f *setupFlow) wizardKey(key string) bool {
 			f.wizardProblem(err)
 			return true
 		}
-		if i := len(integrationNames); w.routeUnread {
+		if i := len(integrationNames) + routeOption; w.routeUnread {
 			w.items[i] = w.route(w.items[i].on) // Readable now.
 		}
 		f.wizardReview()
@@ -284,7 +306,7 @@ func (f *setupFlow) wizardReview() {
 	lines := []string{"Review and confirm",
 		"Adam for your user: " + state(w.userPlan) + "  /  " + w.short(w.userPlan.workspace)[0]}
 	if w.withProject() {
-		lines = append(lines, "Drafts in this project: "+state(w.projectPlan)+"  /  "+w.short(w.path)[0])
+		lines = append(lines, archiveStep+": "+state(w.projectPlan)+"  /  "+w.short(w.path)[0])
 	}
 	details := slices.Concat([]string{"User plan"}, w.userPlan.lines)
 	if w.withProject() {
@@ -294,7 +316,7 @@ func (f *setupFlow) wizardReview() {
 		lines = append(lines, "MCP servers: none")
 	} else {
 		lines = append(lines, "MCP servers: "+strings.Join(names, ", "),
-			"They connect when OpenCode starts. Only Adam gets their tools, and it asks before using them.")
+			"They connect when OpenCode starts, in every folder. Only Adam gets their tools: it asks once for each assessment, or for each call.")
 		download := false
 		details = append(details, "", "MCP servers")
 		for _, i := range ids {
@@ -325,7 +347,13 @@ func (f *setupFlow) wizardReview() {
 	if !w.selected(playwrightMCP) {
 		lines = append(lines, "Playwright is not selected: its route, through Burp or direct, stays as it was.")
 	}
-	lines = append(lines, "Your settings are kept. Adam adds only its own entries and a small guard plugin.")
+	switch {
+	case w.option(daybreakOption):
+		lines = append(lines, "OpenAI: requests to "+daybreakModel+" will ask for Daybreak Blue, in every folder. It grants no access: OpenAI must have approved your account.")
+	case w.hadDaybreak:
+		lines = append(lines, "OpenAI: Daybreak Blue stays in your OpenCode settings. To stop using it, remove it there.")
+	}
+	lines = append(lines, "Your settings are kept. Adam adds only its own entries and a small plugin.")
 	for _, p := range []setupPlan{w.userPlan, w.projectPlan} {
 		lines = append(lines, p.migrations...)
 		if p.conflict != "" {
@@ -333,7 +361,7 @@ func (f *setupFlow) wizardReview() {
 		}
 	}
 	if w.userPlan.conflict == "" && w.projectPlan.conflict != "" {
-		lines = append(lines, "Go back and turn this project off to install the rest.")
+		lines = append(lines, "Go back and turn the evidence archive off to install the rest.")
 	}
 	if f.hostMissing {
 		lines = append(lines, "Attention: OpenCode was not found in PATH. Install it to use Adam.")
@@ -345,11 +373,14 @@ func (f *setupFlow) wizardReview() {
 func (w *wizard) plan() {
 	w.steps = []wizardStep{{name: "Adam agent and skills"}}
 	if w.withProject() {
-		w.steps = append(w.steps, wizardStep{name: "Drafts in this project"})
+		w.steps = append(w.steps, wizardStep{name: archiveStep})
 	}
 	_, names := w.integrations()
 	for _, name := range names {
 		w.steps = append(w.steps, wizardStep{name: name})
+	}
+	if w.option(daybreakOption) {
+		w.steps = append(w.steps, wizardStep{name: daybreakStep})
 	}
 }
 
@@ -425,12 +456,23 @@ func (w *wizard) run(ctx context.Context) {
 	}
 	if w.withProject() {
 		w.refreshProject()
-		apply("Drafts in this project", w.project, w.projectPlan)
+		apply(archiveStep, w.project, w.projectPlan)
 	}
-	ids, _ := w.integrations()
-	if len(ids) == 0 || ctx.Err() != nil {
-		return
+	if ids, _ := w.integrations(); len(ids) != 0 && ctx.Err() == nil {
+		w.runServers(ctx, ids)
 	}
+	// Last: the servers' plan expects the settings it reviewed.
+	if w.option(daybreakOption) && ctx.Err() == nil {
+		w.set(daybreakStep, "running", "")
+		if err := w.user.enableDaybreak(); err != nil {
+			w.set(daybreakStep, "failed", err.Error())
+		} else {
+			w.set(daybreakStep, "ok", "")
+		}
+	}
+}
+
+func (w *wizard) runServers(ctx context.Context, ids []int) {
 	w.panel.step = func(i int, state, detail string) { w.set(integrationNames[i], state, detail) }
 	w.panel.apply(ctx)
 	if w.panel.failed != "" {
@@ -553,10 +595,6 @@ func (f *setupFlow) wizardProgress() {
 	if w.installed(integrationNames[burpMCP]) {
 		add("In Burp: Extensions > BApp Store > MCP Server > Install. Leave Burp open.")
 	}
-	where := "your project folder"
-	if w.path != "" {
-		where = w.short(w.path)[0]
-	}
-	add("Close OpenCode if it is open. Run opencode in " + where)
+	add("Close OpenCode if it is open. Run opencode in any folder.")
 	add("Choose the adam-orchestrator agent.")
 }

@@ -17,6 +17,8 @@ type agentSetup struct {
 	openMCP           func() (*mcpPanel, error)
 	openUserMCP       func() (*mcpPanel, error)
 	browserProxy      func() (string, bool, error) // saved Playwright route
+	daybreak          func() bool                  // the user settings ask for Daybreak Blue
+	enableDaybreak    func() error
 	mcpNotice         string
 	workspace, memory string
 	home              string

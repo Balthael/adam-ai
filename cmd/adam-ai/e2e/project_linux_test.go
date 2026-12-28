@@ -347,12 +347,13 @@ func TestGuidedInstallationPTY(t *testing.T) {
 	step, wait := launchProjectConfigurator(t, bin, project, []string{"PATH=/unavailable", "HOME=" + home, "TERM=xterm-256color"}, 80, 24)
 	step("", "Quit")
 	step(enter, "Select components")
-	// From Continue up: the project, the browser route, Interactsh, Burp, Playwright, CodeGraph, Engram.
+	// From Continue up: the archive, Daybreak, the browser route, Interactsh, Burp, Playwright, CodeGraph, Engram.
+	step(up+enter, "[x] Add the evidence archive")
 	step(up+up+up+enter, "[ ] Interactsh")
 	step(up+up+enter, "[ ] Playwright")
 	step(up+enter, "[ ] CodeGraph")
 	step(up+enter, "[ ] Engram")
-	next := strings.Repeat("\x1b[B", 7) + enter
+	next := strings.Repeat("\x1b[B", 8) + enter
 	if mode == 0775 {
 		step(next, "Fix folder permissions")
 		next = enter

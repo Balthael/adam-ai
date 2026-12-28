@@ -453,8 +453,10 @@ func inspectMCPWith(dir, home, state string, fetch fetchArchive) (*mcpPanel, err
 
 func checkMCPStatus(ctx context.Context, home, state, dir string, count int, id func(int) string) []string {
 	out := []string{"OpenCode status  /  " + dir}
-	if err := projectpaths.ReviewWorkspace(dir, home, os.Getenv("XDG_DATA_HOME"), state, nil); err != nil {
+	if roots, err := projectpaths.OpenPersonal(dir, home, os.Getenv("XDG_DATA_HOME"), state); err != nil {
 		out = append(out, "Workspace not ready for Adam MCP: "+err.Error(), "From that directory run adam-ai --check-mcp-workspace.")
+	} else {
+		roots.Close()
 	}
 	statuses, err := activeServiceRead(home, state, true)(ctx, dir)
 	if err != nil {

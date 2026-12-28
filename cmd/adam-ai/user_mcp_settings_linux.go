@@ -287,6 +287,12 @@ func (snap userSettings) publish(dir *os.File, ids []int, exe string) error {
 	if b == nil {
 		return nil
 	}
+	return snap.write(dir, target, b)
+}
+
+// write replaces one settings file after checking that neither changed. The
+// caller holds the lock.
+func (snap userSettings) write(dir *os.File, target int, b []byte) error {
 	path := fmt.Sprintf("/proc/self/fd/%d", dir.Fd())
 	name := userSettingsNames[target]
 	if snap[target].ino == 0 {
@@ -307,7 +313,7 @@ func (snap userSettings) publish(dir *os.File, ids []int, exe string) error {
 	if e = f.Sync(); e != nil {
 		return e
 	}
-	current, e = readUserSettings(dir)
+	current, e := readUserSettings(dir)
 	if e != nil || current != snap {
 		return errors.New("user settings changed; review again")
 	}

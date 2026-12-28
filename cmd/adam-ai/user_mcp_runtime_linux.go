@@ -50,7 +50,7 @@ func startUserMCP(i int, source, home, data, state string, launch func(string, [
 	if i == interactshMCP {
 		return startInteractsh(home, data, launch)
 	}
-	r, e := projectpaths.Open(source, home, data, state)
+	r, e := projectpaths.OpenPersonal(source, home, data, state)
 	if e != nil {
 		return e
 	}

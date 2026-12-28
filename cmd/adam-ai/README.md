@@ -24,10 +24,10 @@ will not fix those paths.
 
 ## Install or remove project definitions
 
-**Start installation** is the usual way: it installs Adam for your user, the MCP
-servers and drafts for the current project in one approved run. Move with the
-arrows and press Enter. The steps below use **Advanced setup**, for models, a
-project-only installation or Engram references.
+**Start installation** is the usual way: one approved run installs Adam and the
+MCP servers for your user, in every folder. Move with the arrows and press
+Enter. The steps below use **Advanced setup**, for models, a project-only
+installation or Engram references.
 
 **Burp is optional.** On the project configuration screen, choose **Burp MCP guide** for
 the [Burp MCP preparation guide](examples/http-evidence-review/burp-mcp-preparation.md)
@@ -167,18 +167,23 @@ starting OpenCode. Only Engram creates a sandbox.
 
 ## Persist engagement work in OpenCode
 
-Project Core lets Adam-Orchestrator keep its work for an engagement across
-sessions. OpenCode stays the workspace: the agent drafts files, and you decide
-what the local stores keep. There is no other UI or storage engine. Engagements
-use the U4 registry and archived files use U6 copies, both under the project's
-private XDG directories.
+Adam keeps its notes under `adam-work/` in any folder: evidence, findings and
+reports. The palette commands below need the **evidence archive**, which belongs
+to one folder: run `adam-ai` inside it, turn on **Add the evidence archive to
+this folder** in **Start installation**, and restart OpenCode.
 
-1. **Draft.** Adam reads and writes only under `adam-work/`. OpenCode asks
-   before each access (`read`/`edit` set to `ask`). Prefer **Allow once**.
-   Adam writes the engagement draft to `adam-work/engagement.json`, evidence
-   notes under `adam-work/evidence/`, findings as Markdown under
+OpenCode stays the workspace: the agent drafts files, and you decide what the
+local stores keep. There is no other UI or storage engine. Engagements use the
+U4 registry and archived files use U6 copies, both under the project's private
+XDG directories.
+
+1. **Draft.** Adam reads and writes only under `adam-work/`: evidence notes
+   under `adam-work/evidence/`, findings as Markdown under
    `adam-work/findings/` and technical reports as Markdown under
-   `adam-work/reports/`.
+   `adam-work/reports/`. An [approved assessment](#one-approval-for-each-assessment)
+   covers them; otherwise OpenCode asks before each access. With the evidence
+   archive, Adam writes the engagement draft to `adam-work/engagement.json`,
+   which always asks.
 2. **Register Adam engagement** (palette). Review the parsed ID, name, client,
    objectives, scope version and draft SHA-256. Choose **Register as approved**
    (requires `Reference`, records a declared authorization) or **Register as
@@ -302,15 +307,68 @@ per-request permission screens remain in the private acceptance launchers.
 
 | Server | What Adam installs | What you still do |
 |---|---|---|
-| `adam_user_engram` | Pinned binary, one private store per project | Nothing |
+| `adam_user_engram` | Pinned binary, one private store per folder | Nothing |
 | `adam_user_codegraph` | Pinned bundle; indexes each project you open in private storage | Nothing |
 | `adam_user_playwright` | Pinned Node, MCP package and Firefox, with network access and a visible window | Keep Burp open if its traffic goes through Burp |
 | `adam_user_burp` | Only the registration of `http://127.0.0.1:9876/mcp` | Install PortSwigger's extension inside Burp |
 | `adam_user_interactsh` | Pinned CPython 3.12 and `rek7/interactsh-mcp` 0.1.1, a community server | Nothing, or set your own server |
 
-**Who can use them.** Only `adam-orchestrator`, unless a project's own settings undo it. A global `permissions` rule denies each server's tools, and a small plugin, `plugins/adam-mcp-guard.ts`, withholds them from any other agent even if a project or an agent allows them. This guards against broad permissions, not against a hostile repository: its `opencode.json` can turn the plugin off, redefine a server or stop Adam from asking. Review the OpenCode settings of a repository you do not trust before opening it. If that plugin cannot be installed, no server is registered. Adam's definition asks you before a call. Choose **Allow once**: **Allow always** saves an approval and later calls of that tool no longer ask.
+**Who can use them.** Only `adam-orchestrator`, unless a project's own settings undo it. A global `permissions` rule denies each server's tools, and a small plugin, `plugins/adam-mcp-guard.ts`, withholds them from any other agent even if a project or an agent allows them. This guards against broad permissions, not against a hostile repository: its `opencode.json` can turn the plugin off, redefine a server or stop Adam from asking. Review the OpenCode settings of a repository you do not trust before opening it. If that plugin cannot be installed, no server is registered.
 
-**Burp.** Works in Community and Professional. In Burp, open **Extensions → BApp Store → MCP Server → Install**, then check **Enabled** in the **MCP** tab. Open Burp before OpenCode, or reconnect `adam_user_burp` from `/mcps`; with Burp closed it shows as failed and the others keep working. Burp asks again before it sends requests or reads history: keep that on. If you change the port, edit the registered URL. The built-in Burp MCP (Professional) needs a token per agent and Adam does not configure it.
+### One approval for each assessment
+
+When you ask for a test and name the target, Adam opens one prompt with the exact hosts, what you excluded, the duration and the limit of calls. Choose **Allow once** and it carries the assessment through to the report.
+
+| Covered by that approval | Still asks |
+|---|---|
+| Browse and act on those hosts with Playwright | Any other host, including a subdomain you did not name or another `Host` header |
+| Single `GET`, `HEAD`, `OPTIONS` and `POST` requests to them with Burp, and Repeater or Intruder tabs | `DELETE`, `PUT`, `PATCH`, also through a method override, and uploads |
+| Burp's history for those hosts | The whole history, Burp settings and interception |
+| This folder's Engram memory | Interactsh and CodeGraph |
+| Notes under `adam-work/evidence/`, `findings/` and `reports/` | `adam-work/engagement.json` |
+
+- **Limits.** Four hours and 500 calls by default; ask for another duration, up to eight hours. It belongs to that session: a new one asks again.
+- **Impact is separate.** Before demonstrating one, Adam asks in the conversation for a yes to the exact effect.
+- **Revoke** with `/adam-revoke`.
+- **Allow always** does not widen it: from the first request on, anything outside asks in that session even if you saved an approval, also after the assessment expires or is revoked. In a session without an assessment, a saved approval still applies to every call of that tool, so prefer **Allow once**.
+- **What a name covers.** `testfire.net` includes `www.testfire.net` and any port. Write `testfire.net:8080` to approve one port. For `localhost` and private addresses, only the port you name, or 80 and 443.
+- **Exclusions.** A path covers everything under it, in any encoding: `/admin` and `/admin/*` mean the same. Other wildcards and placeholders are refused, because they could not be checked. A link or a redirect can still open an excluded path or another host; acting there asks.
+- **Burp keeps its own prompts.** Its extension asks before it sends a request or reads the history. Those are Burp's; you can approve the host there.
+- **Not a network filter.** The plugin compares what each call declares. A redirect, or code that builds an address while it runs, can reach another host. Test untrusted targets from a VM with limited egress.
+
+### Project memory
+
+Engram keeps one private memory for each folder. Adam reads it when an assessment starts and after a long conversation is compacted, saves hypotheses, candidate findings, your decisions and pending work, and leaves a summary at the end. In a later session in the same folder, ask: "Continue the assessment of http://testfire.net/". Memory is not evidence or authorization, and Adam is told never to save passwords, cookies or tokens.
+
+The memory belongs to the folder's path: if you move or rename the folder, Adam starts with an empty one. The notes under `adam-work/` move with it.
+
+### Character and other instructions
+
+Adam speaks as a senior offensive security colleague: it reasons before it sends a payload, separates what it observed from what it infers, names the root cause and the fix, explains why a test works and corrects you with evidence. That tone stays in the conversation; findings and reports are neutral. It answers in your language.
+
+Adam does not install or edit an `AGENTS.md`: that file reaches every agent. If you have one, for example from Gentle AI, OpenCode also gives it to Adam. Adam takes your language and style from it, and keeps its own tools, memory, approvals and limits. An `AGENTS.md` inside a repository under review is treated as material.
+
+### New folders
+
+Install once; every folder then has the agent, the skills, the servers, the approval and its own memory. Create the folder, run `opencode` in it and choose `adam-orchestrator`.
+
+With `umask 0002`, common on Kali, a new folder is `0775`. The servers accept it if it is inside your HOME, yours, without ACLs and nobody else belongs to your group. Otherwise run `adam-ai --check-mcp-workspace` there, or create it with `mkdir -m 700`.
+
+A folder where an earlier version installed Adam has its own definition, which wins over the user's: run **Start installation** there once to update it.
+
+### OpenAI Daybreak Blue
+
+If OpenAI approved your account for it, turn on **OpenAI Daybreak Blue** in **Start installation**. It adds this entry to your OpenCode settings, for every folder, and changes nothing else. If you turned that model off, Adam leaves your settings alone:
+
+```json
+{"providers":{"openai":{"models":{"gpt-6-sol":{"disabled":false,"body":{"access_programs":{"cyber":"daybreak_blue"}}}}}}}
+```
+
+It grants no access: OpenAI decides, and may still refuse a request. A different value of yours is kept. To stop using it, remove the entry.
+
+### Notes on each server
+
+**Burp.** Works in Community and Professional. In Burp, open **Extensions → BApp Store → MCP Server → Install**, then check **Enabled** in the **MCP** tab. Open Burp before OpenCode, or reconnect `adam_user_burp` from `/mcps`; with Burp closed it shows as failed and the others keep working. Burp asks before it sends requests or reads history: keep that on. If you change the port, edit the registered URL. The built-in Burp MCP (Professional) needs a token per agent and Adam does not configure it.
 
 **Playwright.** The browser opens on your desktop, so you can watch Adam navigate, type and click; each action is slowed slightly. It needs a local X display, which Wayland desktops also provide. If you started OpenCode over SSH, Adam looks for the desktop session of your own account on that machine and opens the window there, not on the computer you connect from. Log in to that desktop first. Without one it runs without a window. It uses its own Firefox and an in-memory profile: none of your cookies, passwords, project or HOME files are available. It can reach the internet, your local network and loopback services such as Burp's proxy. Showing a window means sharing your X display: a page that took over the browser could then see your screen and send keys or clicks to other windows, including a terminal. Even without a window it shares abstract Unix sockets with your session. Visit untrusted targets from a test VM. Adam cannot use the tool that runs arbitrary browser code. The project-only registration keeps the earlier browser, without network or window.
 
@@ -320,11 +378,11 @@ per-request permission screens remain in the private acceptance launchers.
 - **HTTPS works without installing Burp's certificate.** This browser accepts any certificate while it uses the proxy, so an invalid certificate of the site is not shown there: check it in Burp.
 - **Another port:** write one line such as `127.0.0.1:8081` in `${XDG_DATA_HOME:-~/.local/share}/adam-ai/mcp-tools/playwright-proxy`; `direct` connects without Burp. Only a proxy on this machine is accepted. Restart OpenCode after a change.
 
-Try: "Open http://testfire.net in the browser, show me the login form and sign in with jsmith / demo1234". Use **Allow once** for each step.
+Try: "Open http://testfire.net in the browser, show me the login form and sign in with jsmith / demo1234".
 
 **Interactsh.** ProjectDiscovery publishes no MCP server. This one runs sandboxed without your project, profile or HOME, but it has internet access and can reach services on your loopback address and abstract Unix sockets. Callbacks go through a random public `oast.*` server, whose operator can see them. To use yours, export `INTERACTSH_SERVER` and `INTERACTSH_TOKEN` before starting OpenCode. The server accepts another hostname as a call argument and would send it the same token: check the `server` value before approving `create_session`.
 
-**Updating.** An unedited registration from v0.1.3 to v0.1.6-preview.1 is enabled and its hard policy replaced. An edited registration, or one you disable later, is preserved. Update Core too: the new definition gives Adam the rules. Engram, CodeGraph and Playwright use the active project and refuse one with unsafe directory permissions; run `adam-ai --check-mcp-workspace` there.
+**Updating.** Run **Start installation** again: it replaces the plugin and the definition of earlier releases only if you did not edit them. An unedited registration from v0.1.3 to v0.1.6-preview.1 is enabled and its hard policy replaced. An edited registration, or one you disable later, is preserved. Engram, CodeGraph and Playwright refuse a folder with unsafe permissions; run `adam-ai --check-mcp-workspace` there.
 
 ## Web testing skills
 
@@ -343,7 +401,7 @@ Ask Adam to test a web application you are authorized to assess, in ordinary lan
 | `adam-web-business-logic` | Prices, limits, workflows, races |
 | `adam-web-configuration` | Exposed panels, debug, headers, methods, components |
 
-**Three levels.** Naming the target covers observing it and sending single harmless requests that tell vulnerable from safe. Demonstrating impact, such as reading a value through an injection or touching another person's record, needs your explicit yes to that effect. Denial of service, volume guessing and changes to data that is not a test record are out unless you instruct them. OpenCode still asks before every tool call.
+**Three levels.** Naming the target covers observing it and sending single harmless requests that tell vulnerable from safe. Demonstrating impact, such as reading a value through an injection or touching another person's record, needs your explicit yes to that effect. Denial of service, volume guessing and changes to data that is not a test record are out unless you instruct them. The first two levels need [one approval](#one-approval-for-each-assessment). Asking only to open or look at a site is an observation: Adam sends no probes.
 
 **Accounts.** Two test accounts of the same role and one of a higher role unlock the most serious tests. Log in yourself in the visible window: Adam keeps each account in its own isolated browser context and sends most requests without seeing the cookies. Requests that need exact bytes go through Burp, where Adam does see the values you or the history provide.
 

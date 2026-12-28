@@ -53,6 +53,8 @@ func newWizardFixture(t *testing.T, group os.FileMode) *wizardFixture {
 	return x
 }
 
+const archiveChoice = "Add the evidence archive to this folder"
+
 func globalPanelOrError(home string) (*mcpPanel, error) {
 	return inspectUserMCP(home, "", "", "", "/opt/fixture-adam", func() (string, error) { return "", errors.New("no active project") }, failFetch)
 }
@@ -134,6 +136,7 @@ func TestGuidedInstallWithArrowsAndEnter(t *testing.T) {
 	x.enter()
 	x.want("Engram", "CodeGraph", "Playwright", "Burp", "Interactsh", "~/engagement", "▸ Continue")
 	agent := filepath.Join(x.home, ".config/opencode/agents/adam-orchestrator.md")
+	x.choose(archiveChoice)
 	x.choose("Continue")
 	x.want("Review")
 	if _, err := os.Lstat(agent); !os.IsNotExist(err) {
@@ -172,7 +175,6 @@ func TestGuidedInstallHonorsTheSelection(t *testing.T) {
 	x := newWizardFixture(t, 0)
 	x.enter()
 	x.choose("Interactsh")
-	x.choose("Save drafts")
 	x.choose("Continue")
 	x.approve()
 	x.want("Done!")
@@ -216,6 +218,7 @@ func TestGuidedInstallOffersToFixGroupWrite(t *testing.T) {
 		return
 	}
 	x.enter()
+	x.choose(archiveChoice)
 	x.choose("Continue")
 	if !soleGroupMember(t) {
 		x.want("writable by group")
@@ -351,18 +354,48 @@ func TestGuidedInstallStopsOnAConflict(t *testing.T) {
 	for strings.Contains(x.frame(), "Show more") {
 		x.choose("Show more")
 	}
-	x.want("turn this project off")
+	x.want("turn the evidence archive off")
 	if strings.Contains(x.frame(), "▸ Install") {
 		t.Fatal("a blocked plan can be approved")
 	}
 	x.choose("Back")
-	x.choose("Save drafts")
+	x.choose(archiveChoice)
 	x.choose("Continue")
 	x.approve()
 	x.want("Done!")
 	if b, _ := os.ReadFile(foreign); string(b) != "mine" {
 		t.Fatal("foreign agent replaced")
 	}
+}
+
+// One installation serves every folder: by default it writes nothing in the one
+// where it runs, and an earlier installation there is kept up to date.
+func TestGuidedInstallIsForEveryFolder(t *testing.T) {
+	x := newWizardFixture(t, 0)
+	x.enter()
+	x.want("[ ] "+archiveChoice, "[ ] OpenAI Daybreak Blue")
+	x.choose("Continue")
+	x.approve()
+	x.want("Done!", "Run opencode in any folder")
+	x.missing(filepath.Join(x.project, ".opencode"))
+	b, err := os.ReadFile(filepath.Join(x.home, ".config/opencode/agents/adam-orchestrator.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`{"action":"edit","resource":"adam-work/*","effect":"ask"}`, `{"action":"adam_start_assessment","resource":"*","effect":"ask"}`} {
+		if !strings.Contains(string(b), want) {
+			t.Error("the user agent lacks", want)
+		}
+	}
+	x.choose("Main menu")
+	x.choose("Start installation")
+	x.choose(archiveChoice)
+	x.choose("Continue")
+	x.approve()
+	x.want("Done!")
+	x.choose("Main menu")
+	x.choose("Start installation")
+	x.want("[x] " + archiveChoice)
 }
 
 func (x *wizardFixture) missing(paths ...string) {
@@ -388,7 +421,7 @@ func TestCancellingStopsTheInstallation(t *testing.T) {
 		return err
 	}
 	x.approve()
-	x.want("Installation cancelled: 6 of 7", "✓ Adam agent and skills", "Engram: cancelled", "Try again")
+	x.want("Installation cancelled: 5 of 6", "✓ Adam agent and skills", "Engram: cancelled", "Try again")
 	x.missing(filepath.Join(x.project, ".opencode"), filepath.Join(x.home, ".config/opencode/plugins"))
 	raw, _ := os.ReadFile(filepath.Join(x.home, ".config/opencode/opencode.jsonc"))
 	if strings.Contains(string(raw), "adam_user_") {
@@ -450,6 +483,7 @@ func TestNothingIsApprovedUnread(t *testing.T) {
 			}
 		}
 		x.enter()
+		x.choose(archiveChoice)
 		x.choose("Continue")
 		if s := x.want("Fix folder permissions", "Show more"); strings.Contains(s, "Fix permissions and continue") {
 			t.Fatal("approvable before every path was shown:", s)
@@ -490,6 +524,7 @@ func TestNothingIsApprovedUnread(t *testing.T) {
 func TestResourcesChangedAfterTheReviewAreReported(t *testing.T) {
 	x := newWizardFixture(t, 0)
 	x.enter()
+	x.choose(archiveChoice)
 	x.choose("Continue")
 	x.approve()
 	x.want("Done!")
@@ -500,7 +535,7 @@ func TestResourcesChangedAfterTheReviewAreReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	x.approve()
-	x.want("Completed with errors", "Drafts in this project: changed after the review")
+	x.want("Completed with errors", archiveStep+": changed after the review")
 }
 
 // An explicit model saved earlier is not a new selection: updating must work
@@ -613,6 +648,7 @@ func TestAFullDiskIsNamed(t *testing.T) {
 func TestTheResultIsReadBeforeLeaving(t *testing.T) {
 	x := newWizardFixture(t, 0)
 	x.enter()
+	x.choose(archiveChoice)
 	x.choose("Continue")
 	x.approve()
 	x.send(tea.WindowSizeMsg{Width: 80, Height: 20})
