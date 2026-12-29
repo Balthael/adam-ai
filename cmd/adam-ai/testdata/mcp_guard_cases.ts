@@ -259,6 +259,20 @@ for (const [who, up] of [["build", undefined], [adam, "s0"]] as const) {
   parent = up
   is(await tools[start].execute({ targets: ["testfire.net"] }, { ...call, agent: who }).catch(() => "refused"), "refused", "only Adam's main session: " + who + " " + up)
 }
+// The server already belongs to the folder: a project name from the model fails.
+const memo = (agent: string) => ({ agent, tools: { [E + "mem_save"]: { description: "d", input: { type: "object", properties: { title: {}, project: {}, session_id: {}, recovery_token: {} }, required: ["title", "project"] } }, [E + "mem_update"]: { description: "d", input: { type: "object", properties: { id: {}, expected_project: {} }, required: ["id", "expected_project"] } }, [P + "browser_click"]: { description: "d", input: { type: "object", properties: { project: {} } } }, other: { description: "d" } } as any })
+const seen = memo(adam)
+await hooks["session.context"](seen)
+is(JSON.stringify(seen.tools[E + "mem_save"].input), '{"type":"object","properties":{"title":{}},"required":["title"]}', "Adam is not offered a project")
+is(JSON.stringify(seen.tools[E + "mem_update"].input.required), '["id","expected_project"]', "an update still names its owner")
+is(JSON.stringify(seen.tools[P + "browser_click"].input.properties), '{"project":{}}', "other servers keep their fields")
+const before = async (tool: string, input: any, agent = adam) => { const e = { ...call, agent, tool, input }; await hooks["tool.execute.before"](e); return JSON.stringify(e.input) }
+is(await before(E + "mem_context", { project: "prueba-cero" }), "{}", "an invented project is dropped")
+is(await before("adam_engram_0123456789ab_mem_search", { query: "x", all_projects: true, org: "o" }), '{"query":"x"}', "also for a project registration")
+is(await before(E + "mem_update", { id: 1, expected_project: "adam-1", project: "x" }), '{"id":1,"expected_project":"adam-1"}', "the owner of an update stays")
+is(await before(P + "browser_type", { project: "x" }), '{"project":"x"}', "another server's input")
+is(await before("engram_mem_save", { project: "x" }), '{"project":"x"}', "the operator's own Engram")
+is(await before(E + "mem_save", undefined), undefined, "no input")
 const offered = { agent: "build", tools: { [start]: 1, [P + "browser_navigate"]: 1, read: 1 } }
 await hooks["session.context"](offered)
 is(Object.keys(offered.tools).join(), "read", "other agents are not offered the tools")

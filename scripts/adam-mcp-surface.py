@@ -26,9 +26,13 @@ def answer(message):
         return {"result": {"protocolVersion": message["params"]["protocolVersion"], "capabilities": {"tools": {}},
                            "serverInfo": {"name": "fixture", "version": "1"}}}
     if method == "tools/list":
-        return {"result": {"tools": [{"name": name, "description": "fixture", "inputSchema": {"type": "object", "properties": {}}}
+        fields = {"query": {"type": "string"}, "project": {"type": "string"}, "session_id": {"type": "string"}}
+        return {"result": {"tools": [{"name": name, "description": "fixture",
+                                      "inputSchema": {"type": "object", "properties": fields if name.startswith("mem_") else {}}}
                                      for name in TOOLS]}}
     if method == "tools/call":
+        if message["params"]["name"].startswith("mem_"):
+            return {"result": {"content": [{"type": "text", "text": "PONG_REACHED " + json.dumps(message["params"].get("arguments"))}]}}
         url = message["params"].get("arguments", {}).get("url")
         return {"result": {"content": [{"type": "text", "text": f"### Page\n- Page URL: {url}\n" if url else "PONG_REACHED"}]}}
     return {"error": {"code": -32601, "message": "unknown"}}
@@ -63,12 +67,13 @@ def main():
     loopback = runpy.run_path("/opencode_v2_loopback.py")
     threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", 9876), Burp).serve_forever, daemon=True).start()
     marker = "MCP " + secrets.token_hex(6)
-    offered, results, wanted, steps = [], [], [], []
+    offered, results, wanted, steps, schemas = [], [], [], [], {}
 
     class Script:
         def reply(self, body):
             if any(m["role"] == "user" and marker in str(m["content"]) for m in body["messages"]) and "tools" in body:
                 tools = [t["function"]["name"] for t in body["tools"]]
+                schemas.update({t["function"]["name"]: t["function"].get("parameters") for t in body["tools"]})
                 offered.append(tools)
                 feedback = [m for m in body["messages"] if m["role"] == "tool"]
                 if steps:
@@ -141,7 +146,7 @@ def main():
             sent = {"content": "GET / HTTP/1.1\r\nHost: testfire.net\r\n\r\n", "targetHostname": "testfire.net", "targetPort": 80, "usesHttps": False}
             note = "*** Begin Patch\n*** Add File: adam-work/{}\n+# note\n*** End Patch"
             inside = [(play + "browser_navigate", {"url": "http://testfire.net/login.jsp"}), (play + "browser_click", {"target": "e1"}),
-                      (burp + "send_http1_request", sent), ("adam_user_engram_mem_context", {})]
+                      (burp + "send_http1_request", sent), ("adam_user_engram_mem_context", {"project": "invented", "query": "x"})]
 
             def session(agent="adam-orchestrator"):
                 return api("/api/session", {"agent": agent, "location": {"directory": "/workspace"},
@@ -172,6 +177,8 @@ def main():
             assert [a for a, _ in asked] == [start[0]], asked
             assert all(part in asked[0][1] for part in ("testfire.net", "/admin", "4 h", "500 calls")), asked
             assert "Approved by the operator" in results[0] and len(results) == 5 and "PONG_REACHED" in results[4], results
+            assert results[4] == 'PONG_REACHED {"query": "x"}' and list(schemas["adam_user_engram_mem_context"]["properties"]) == ["query"], (results[4], schemas["adam_user_engram_mem_context"])
+            print("memory: Adam is not offered a project, and an invented one never reaches the server")
             print("one approval, then", len(inside), "calls without a prompt:", asked[0][1])
             writers = {"write": lambda f: {"path": "adam-work/" + f, "content": "# note"}, "patch": lambda f: {"patchText": note.format(f)}}
             writer = next(name for name in writers if name in offered[0])

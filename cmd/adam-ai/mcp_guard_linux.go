@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/gentleman-programming/gentle-ai/v5/cmd/adam-ai/projectpaths"
 	"golang.org/x/sys/unix"
@@ -17,9 +18,12 @@ var mcpGuard string
 
 const mcpGuardFile = "adam-mcp-guard.ts"
 
-// releasedMCPGuard is the plugin of v0.1.6-preview.2 to v0.1.6-preview.7. Only
-// those exact bytes are replaced; add a hash here when a release changes it.
-const releasedMCPGuard = "ab6d67d93ee9b0d73bbfaa341b44630a84c009aae39c14e87cf62dbea7a7f964"
+// releasedMCPGuards are the plugins of v0.1.6-preview.2 to .7, and of .8 and
+// .9. Only those exact bytes are replaced; add a hash when a release changes it.
+var releasedMCPGuards = []string{
+	"ab6d67d93ee9b0d73bbfaa341b44630a84c009aae39c14e87cf62dbea7a7f964",
+	"6b5706423cb076145cc5aae2109c1a3058b29f061c8382203acb29e19691c6ee",
+}
 
 var errMCPGuard = errors.New("plugins/" + mcpGuardFile + " could not be installed, or was changed; existing file preserved")
 
@@ -39,7 +43,7 @@ func installMCPGuard(config *os.File) error {
 		return errors.New("the OpenCode plugins directory is writable by others; restrict it and reopen the plan")
 	}
 	dir := fmt.Sprintf("/proc/self/fd/%d", fd)
-	if b, err := readMCPFile(dir, mcpGuardFile); err == nil && fmt.Sprintf("%x", sha256.Sum256(b)) == releasedMCPGuard {
+	if b, err := readMCPFile(dir, mcpGuardFile); err == nil && slices.Contains(releasedMCPGuards, fmt.Sprintf("%x", sha256.Sum256(b))) {
 		if err := replaceMCPGuard(dir); err != nil {
 			return errMCPGuard
 		}

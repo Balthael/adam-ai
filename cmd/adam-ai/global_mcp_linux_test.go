@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -180,7 +181,14 @@ func TestUserMCPSettingsPreserveProfile(t *testing.T) {
 func TestUserMCPBindsActiveProject(t *testing.T) {
 	root := mcpFixtureRoot(t)
 	home, _, _ := globalMCPFixture(t, root, "/opt/fixture-adam")
-	var stores []string
+	var stores, registration []string
+	var folder string
+	t.Cleanup(func() { runRegistration = (*exec.Cmd).Run })
+	runRegistration = func(cmd *exec.Cmd) error {
+		b, err := io.ReadAll(cmd.Stdin)
+		registration, folder = cmd.Args, string(b)
+		return errors.Join(err, errors.New("a failed registration does not stop the server"))
+	}
 	for _, n := range []string{"a", "b", "a"} {
 		ws := filepath.Join(root, n)
 		if err := os.MkdirAll(ws, 0700); err != nil {
@@ -205,6 +213,11 @@ func TestUserMCPBindsActiveProject(t *testing.T) {
 					}
 					if !slices.Contains(args, "--tools=mem_save,mem_search,mem_get_observation,mem_context,mem_session_summary,mem_update,mem_judge") {
 						t.Fatal("incomplete memory tools:", args)
+					}
+					// The folder was registered in its own store before the server started.
+					if !slices.Contains(registration, store) || !slices.Equal(registration[len(registration)-3:], []string{"/engram", "import", "/dev/stdin"}) ||
+						!strings.Contains(folder, `"project":"adam-`+filepath.Base(filepath.Dir(filepath.Dir(store)))+`"`) {
+						t.Fatal("folder not registered:", registration, folder)
 					}
 				case 1:
 					if args[slices.Index(args, "--overlay-src")+1] != ws {

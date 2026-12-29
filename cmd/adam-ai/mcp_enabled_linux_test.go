@@ -185,15 +185,17 @@ func TestServersNeedTheGuardPlugin(t *testing.T) {
 	if err := os.Remove(guard); err != nil {
 		t.Fatal(err)
 	}
-	// The plugin of earlier releases is upgraded: its exact bytes only.
-	released, err := os.ReadFile("testdata/adam-mcp-guard-v0.1.6-preview.7.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(guard, released, 0600); err != nil {
-		t.Fatal(err)
-	}
-	for range 2 { // The second run finds its own file.
+	// The plugins of earlier releases are upgraded: their exact bytes only.
+	for _, version := range []string{"7", "9", ""} { // The last run finds its own file.
+		if version != "" {
+			released, err := os.ReadFile("testdata/adam-mcp-guard-v0.1.6-preview." + version + ".ts")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(guard, released, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
 		out := strings.Join(globalPanelForTest(t, home, "/opt/fixture-adam").apply(t.Context()), "\n")
 		if strings.Contains(out, "Not registered") {
 			t.Fatal(out)

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -127,6 +129,9 @@ func startUserMCP(i int, source, home, data, state string, launch func(string, [
 				return fmt.Errorf("private CodeGraph indexing: %w", e)
 			}
 		}
+		if i == 0 {
+			registerMemory(entry.Command, "adam-"+r.Key())
+		}
 		if e := tree.Check(); e != nil {
 			return e
 		}
@@ -139,6 +144,28 @@ func startUserMCP(i int, source, home, data, state string, launch func(string, [
 	}
 	return launch(entry.Command[0], entry.Command, []string{})
 }
+
+// registerMemory makes a folder known to its own memory. Until then Engram
+// answers every read of a new folder with an error. It runs in the server's
+// sandbox and changes nothing in a memory that already has the folder. On a
+// failure the server still starts, and its first save registers the folder.
+func registerMemory(command []string, project string) {
+	folder, err := json.Marshal(map[string]any{"version": "0.1.0", "observations": []any{}, "prompts": []any{},
+		"sessions": []any{map[string]string{"id": project, "project": project, "directory": "/work", "started_at": time.Now().UTC().Format(time.DateTime)}}})
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	// The server's output carries the protocol, so nothing is printed here.
+	cmd := exec.CommandContext(ctx, command[0], append(slices.Clone(command[1:slices.Index(command, "mcp")]), "import", "/dev/stdin")...)
+	cmd.Env, cmd.Stdin, cmd.WaitDelay = []string{}, bytes.NewReader(folder), time.Second
+	_ = runRegistration(cmd)
+}
+
+// runRegistration is replaced by tests, whose fixtures cannot run in Engram's
+// sandbox.
+var runRegistration = (*exec.Cmd).Run
 
 // startInteractsh needs only its verified package: no project is opened,
 // indexed or mounted.

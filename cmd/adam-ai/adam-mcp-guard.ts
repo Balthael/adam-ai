@@ -12,6 +12,14 @@ import { join } from "node:path"
 
 const owned = /^adam_(?:user_(engram|codegraph|playwright|burp|interactsh)|(engram|codegraph|playwright)_[0-9a-f]{12})_(.+)$/
 const adam = "adam-orchestrator"
+// Adam's Engram already belongs to the folder. A project or session name from
+// the model can only be wrong, and a save that names one is lost.
+const bound = ["project", "all_projects", "org", "session_id", "project_choice_reason", "recovery_token"]
+const recalls = (tool: string) => {
+  const m = owned.exec(tool)
+  return (m?.[1] ?? m?.[2]) === "engram"
+}
+const without = (fields: any) => Object.fromEntries(Object.entries(fields).filter(([name]) => !bound.includes(name)))
 const start = "adam_start_assessment"
 const limits = { hours: 4, longest: 8, calls: 500, targets: 5, exclude: 20 }
 
@@ -266,7 +274,15 @@ export default {
   id: "adam.mcp-guard",
   async setup(ctx: any) {
     await ctx.session.hook("context", async (context: any) => {
-      if (context.agent === adam) return
+      if (context.agent === adam) {
+        for (const [name, tool] of Object.entries<any>(context.tools)) {
+          if (!recalls(name) || !tool.input?.properties) continue
+          const input = { ...tool.input, properties: without(tool.input.properties) }
+          if (input.required) input.required = input.required.filter((field: string) => !bound.includes(field))
+          context.tools[name] = { ...tool, input }
+        }
+        return
+      }
       for (const name of Object.keys(context.tools)) if (owned.test(name) || name === start) delete context.tools[name]
     })
 
@@ -332,6 +348,10 @@ export default {
           await ctx.session.synthetic({ sessionID, text: "The operator revoked the assessment approval. Stop testing and wait for instructions." })
         },
       })
+    })
+
+    await ctx.tool.hook("execute.before", async (event: any) => {
+      if (event.agent === adam && recalls(event.tool) && event.input && typeof event.input === "object") event.input = without(event.input)
     })
 
     // The page the browser is on, as its last answer reported it. After an
