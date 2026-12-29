@@ -2,6 +2,8 @@
 
 Instala **Adam-Orchestrator** una vez para tu usuario y selecciónalo desde distintos proyectos de OpenCode. Dirige pruebas de penetración web de los objetivos autorizados que nombras y revisa la evidencia que le aportas. Apruebas cada evaluación una sola vez, con sus objetivos y límites a la vista, y Adam no comparte datos entre proyectos.
 
+**Novedad en [v0.1.6-preview.10](docs/releases/v0.1.6-preview.10.md):** corrige la memoria: Adam podía perder lo que intentaba guardar, y una carpeta nueva mostraba un error al empezar.
+
 **Novedad en [v0.1.6-preview.9](docs/releases/v0.1.6-preview.9.md):** el instalador no incluye opciones de ningún proveedor de modelos; el modelo lo eliges en OpenCode.
 
 **Novedad en [v0.1.6-preview.8](docs/releases/v0.1.6-preview.8.md):** una sola aprobación por evaluación, memoria que continúa entre sesiones y una única instalación para todas tus carpetas.
@@ -35,7 +37,7 @@ cd adam-ai
 Si ya tienes el paquete, puedes usar ese mismo instalador sin red:
 
 ```sh
-./install.sh --local /ruta/al/adam-ai-v0.1.6-preview.9-linux-amd64.tar.gz
+./install.sh --local /ruta/al/adam-ai-v0.1.6-preview.10-linux-amd64.tar.gz
 ```
 
 **Linux amd64:** Bash, GNU tar, gzip, coreutils y `flock`. Para clonar necesitas Git; la descarga pública usa `curl` anónimo, sin `gh`. Para una release privada, `./install.sh --private` pide permiso antes de usar una sesión existente de GitHub CLI. No hay cambio automático a credenciales si falla la descarga pública. Las tres vías verifican las mismas huellas del paquete y del ejecutable, e instalan solo `~/.local/bin/adam-ai`. No necesitas Go ni `sudo`.
