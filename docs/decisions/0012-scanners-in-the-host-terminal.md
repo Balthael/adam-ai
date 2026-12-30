@@ -15,7 +15,7 @@ Sin escáneres, Adam no podía buscar directorios, subdominios, puertos ni fallo
 | El plugin aprueba solo formas conocidas | Un único comando sencillo, una de ocho herramientas, opciones de una lista, host aprobado, tiempo y velocidad. Lo que no se entiende, pregunta. Se descarta una lista de opciones prohibidas: olvidaría alguna. |
 | Un límite que falta vuelve a Adam, no al operador | Reduce avisos inútiles. Un host, una herramienta o una opción desconocidos sí preguntan. |
 | 50 peticiones por segundo y 100 000 en total | Permiten una búsqueda de directorios normal y se ven en el aviso inicial. Se reserva el máximo de cada escaneo y se devuelve lo que no pudo enviar si termina antes, salvo en segundo plano. nmap tiene su propio límite de 300 paquetes por segundo. |
-| Solo listas de descubrimiento de contenido | Una lista de contraseñas, usuarios o hecha por Adam pregunta: adivinar credenciales o identificadores ajenos no es descubrir contenido. |
+| Solo listas de descubrimiento de contenido | Una lista de contraseñas, usuarios o hecha por Adam pregunta: adivinar credenciales o identificadores ajenos no es descubrir contenido. Por eso también pregunta una lista para el valor de un parámetro, se llame como se llame. |
 | nuclei sin `dos`, `intrusive`, `default-login`, `bruteforce` ni `fuzz`, y sin servidor externo | Son las plantillas que dañan, adivinan contraseñas o usan Interactsh, que pregunta aparte. |
 | Una skill, `adam-scan-tools`, con las formas exactas | Una prueba comprueba que cada forma que enseña es una de las que se aprueban solas. |
 
@@ -24,9 +24,9 @@ Supera, para el agente de producto, el descarte de acceso a shell del ADR 0008. 
 ## Límites
 
 - **La terminal usa la cuenta del operador.** Un comando que el operador aprueba puede leer o cambiar sus archivos.
-- **Se revisa lo que se escribe, no lo que hace la herramienta.** Una configuración propia de `ffuf`, `nuclei` o `nmap` en el equipo puede añadir opciones. feroxbuster no se aprueba solo si la carpeta trae su `ferox-config.toml`, ni whatweb si trae archivos Ruby, porque los cargaría.
+- **Se revisa lo que se escribe, no lo que hace la herramienta.** Una configuración propia de `ffuf`, `nuclei` o `nmap` en el equipo puede añadir opciones. feroxbuster no se aprueba solo si la carpeta trae su `ferox-config.toml`, ni nuclei, httpx o subfinder si un valor coincide con el nombre de un archivo de la carpeta, ni whatweb si trae archivos Ruby, porque los cargaría.
 - **Una plantilla de nuclei puede leer un archivo del sistema o ejecutar un comando inofensivo** para demostrar un fallo. Si el encargo no lo permite, rechaza ese comando o excluye nuclei.
-- **La velocidad es por comando.** Dos escáneres a la vez suman la suya; la skill pide usar uno. whatweb y testssl no tienen opción de velocidad y no cuentan para el total; subfinder consulta fuentes públicas.
+- **La velocidad es por comando.** Dos escáneres a la vez suman la suya; el aviso lo dice y la skill pide usar uno. whatweb y testssl no tienen opción de velocidad y no cuentan para el total; subfinder consulta fuentes públicas.
 - **Las rutas excluidas** impiden que nuclei, feroxbuster, `whatweb -a 3` y los scripts de nmap se aprueben solos, porque eligen sus propias rutas. ffuf se aprueba solo si la lista no las contiene.
 - **`/adam-revoke` no detiene un escáner que ya corre**: termina en su límite de tiempo o cuando el operador lo para en OpenCode.
 - **Otro plugin de OpenCode** podría cambiar un comando después de la revisión. Si el permiso trae otro texto, pregunta; si lo cambia más tarde, Adam no lo ve.

@@ -63,7 +63,7 @@ var releasedTexts = map[string][]string{
 		"a4e29732ee326245041caa735af739b0beedc8f118a35f4ba3220200a50f62a0",
 		"033e41c6496aa04faa7e6a7a81d1603f8b7bff66e7bd54397eace20986007224",
 	},
-	scanToolsID: {"371c175bb9f885a76ab7c1ff911ed24a1376e7ff144cdbe4860774cb13326b8d"},
+	scanToolsID: {"c58f5b1c5442e458e8a4d8c9b0c5a7b8a925a1a2b59fc741ced18992ec33c8e8"},
 }
 
 // userEdit is the only change a user installation makes to a released text:

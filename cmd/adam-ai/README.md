@@ -350,9 +350,9 @@ Adam runs the security tools that you have installed, through OpenCode's own ter
 | `testssl` | TLS versions, ciphers and known flaws |
 | `nmap` | Ports and services |
 
-- **Limits.** Each command ends within 30 minutes. `ffuf`, `feroxbuster`, `nuclei` and `httpx-toolkit` send up to 50 requests a second each, and 100,000 in total for the approval; nmap, up to 300 packets a second. `whatweb` and `testssl` have no speed option: they send few requests to one host.
+- **Limits.** Each command ends within 30 minutes and before the approval does. `ffuf`, `feroxbuster`, `nuclei` and `httpx-toolkit` send up to 50 requests a second for each command, and 100,000 in total for the approval; nmap, up to 300 packets a second for each command. Adam is told to run one at a time. `whatweb` and `testssl` have no speed option: they send few requests to one host.
 - **Any other command asks each time**, also after **Allow always**, and shows its text: another tool such as `sqlmap` or `hydra`, an option that is not known, another host, or commands joined with `;` or `|`. Read it before you allow it: it runs with your account.
-- **Word lists** come from `seclists/Discovery`, `dirb`, `dirbuster` or `wfuzz/wordlist/general`, under `/usr/share` or `/opt`. A list of passwords or users asks.
+- **Word lists** come from `seclists/Discovery`, `dirb`, `dirbuster` or `wfuzz/wordlist/general`, under `/usr/share` or `/opt`. A list of passwords or users asks, and so does any list for the value of a parameter: `?FUZZ=1` runs, `?id=FUZZ` asks.
 - **Nothing is installed for you.** On Kali: `sudo apt install ffuf feroxbuster seclists subfinder httpx-toolkit nuclei whatweb testssl.sh nmap`, then `nuclei -update-templates`. Adam uses those it finds and names the missing ones.
 - **nuclei** runs without its external callback server and without the templates for denial of service, intrusive tests, default logins, brute force and fuzzing. Some templates still read a system file or run a harmless command to prove a flaw: reject the command if your engagement forbids it.
 - **With an excluded path**, `nuclei`, `feroxbuster`, `whatweb -a 3` and the nmap scripts ask, because they choose paths on their own.

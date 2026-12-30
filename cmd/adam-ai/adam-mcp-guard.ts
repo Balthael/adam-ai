@@ -9,7 +9,7 @@
 // It compares what a call declares. It is not a network filter: a redirect, or
 // code that builds an address at run time, can still reach another host.
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 
 const owned = /^adam_(?:user_(engram|codegraph|playwright|burp|interactsh)|(engram|codegraph|playwright)_[0-9a-f]{12})_(.+)$/
 const adam = "adam-orchestrator"
@@ -91,8 +91,8 @@ const describe = (g: Grant, scanners: string[] = [], paced = scanners.filter(nam
   ` For ${g.hours} h or ${g.left} calls in this session, without more prompts: browse and act on those hosts with Playwright,` +
   " send them single requests with Burp and read its history for them, use this folder's memory, and write notes under adam-work/." +
   (scanners.length ? ` Also run these scanners against them from your terminal: ${scanners.join(", ")}. Each stops within ${scan.seconds / 60} minutes.` : "") +
-  (paced.length ? ` ${paced.join(", ")}: up to ${scan.rate} requests a second, ${limits.requests.toLocaleString("en")} in total.` : "") +
-  (scanners.includes("nmap") ? ` nmap: up to ${scan.packets} packets a second.` : "") +
+  (paced.length ? ` ${paced.join(", ")}: up to ${scan.rate} requests a second for each command, ${limits.requests.toLocaleString("en")} in total.` : "") +
+  (scanners.includes("nmap") ? ` nmap: up to ${scan.packets} packets a second for each command.` : "") +
   (scanners.includes("subfinder") ? " subfinder sends the domain to public sources." : "") +
   " Still asks: another host, any other command, password guessing, Interactsh, Burp settings, uploads, and DELETE, PUT or PATCH requests." +
   " A link or a redirect can open another host; acting there asks." +
@@ -289,6 +289,7 @@ type Tool = {
   alias?: Record<string, string>
   short?: RegExp // names that take one dash; the others take two. Without it, either
   attached?: string // one-letter options that may hold their value, as -T3
+  files?: true // a value that is also a file here is read from it
   target?: Check // a word that is not an option
   lacks: (s: Scan) => (string | false | undefined)[] // limits for Adam to add
   allows?: (s: Scan) => boolean | string // false or the reason to ask
@@ -321,7 +322,7 @@ const save: Check = (value, s) => value.startsWith("adam-work/evidence/") && dra
 const proxy: Check = value => /^(?:(?:http|socks5):\/\/)?(?:127\.0\.0\.1|localhost):\d+\/?$/.test(value)
 const header: Check = value => {
   const m = /^([\w-]+) *:/.exec(value)
-  return !!m && some(value, undefined as any) && !/^(host|content-length|transfer-encoding|x-http-method|x-http-method-override|x-method-override)$/i.test(m[1])
+  return !!m && some(value, undefined as any) && !/^(host|content-length|transfer-encoding|x-http-method|x-http-method-override|x-method-override|x-(?:original|rewrite|forwarded)-(?:url|uri|path|prefix|host))$/i.test(m[1])
 }
 // Only lists to discover content, never of users or passwords.
 const list: Check = (value, s) => {
@@ -366,7 +367,8 @@ const ruby = (directory: string) => {
 const programs: Record<string, Tool> = {
   ffuf: {
     flags: {
-      u: (value, s) => site(value, s) && value.split("FUZZ").length === 2 && !/(?:pass|pwd|pin|otp|token|code|secret)[\w-]*=FUZZ/i.test(value),
+      // The name of a parameter is content to discover; its value is a guess.
+      u: (value, s) => site(value, s) && value.split("FUZZ").length === 2 && !/\?.*=[^&]*FUZZ/.test(value),
       w: list, e: word, X: oneOf("GET", "HEAD", "OPTIONS"), H: header, b: some, o: save, of: oneOf("json", "ejson", "csv", "ecsv", "md", "html"),
       x: proxy, "replay-proxy": proxy, rate: digits, t: digits, p: word, timeout: digits, maxtime: digits, "maxtime-job": digits,
       "recursion-depth": oneOf("1", "2"), mmode: word, fmode: word, mc: some, ml: some, mr: some, ms: some, mt: some, mw: some,
@@ -422,6 +424,7 @@ const programs: Record<string, Tool> = {
         // Its network templates choose their own port.
         s.got.has("u") && narrow(s, new URL(s.got.get("u")!).hostname) && s.got.get("pt") !== "http" && "add -pt http", !apart.every(tag => left.includes(tag)) && "add -etags " + apart.join(",")]
     },
+    files: true,
     allows: s => s.got.has("u") && wholePaths(s),
     rate: "rl",
   },
@@ -437,6 +440,7 @@ const programs: Record<string, Tool> = {
       "word-count": "wc", "web-server": "server", "tech-detect": "td", websocket: "ws", json: "j", "include-response-header": "irh", "no-color": "nc", "follow-host-redirects": "fhr", "disable-update-check": "duc",
     },
     lacks: s => [atMost(s, "rl", scan.rate, "-rl"), atMost(s, "t", scan.threads, "-t", false)],
+    files: true,
     // It joins each address with each path.
     allows: s => s.got.has("u") && !(s.got.get("path") ?? "").split(",").some(path =>
       excluded(s.grant, [path, ...s.got.get("u")!.split(",").map(u => u.replace(/[?#].*$/, "").replace(/\/+$/, "") + path)])),
@@ -446,6 +450,7 @@ const programs: Record<string, Tool> = {
   subfinder: {
     flags: { d: (value, s) => value.split(",").every(v => host(v, s)), s: word, es: word, rl: digits, t: digits, timeout: digits, "max-time": digits, o: save, all: null, recursive: null, silent: null, nc: null, oJ: null, cs: null, nW: null, oI: null, v: null, duc: null },
     alias: { domain: "d", sources: "s", "exclude-sources": "es", "rate-limit": "rl", output: "o", "no-color": "nc", json: "oJ", "collect-sources": "cs", active: "nW", ip: "oI", "disable-update-check": "duc" },
+    files: true,
     lacks: () => [],
     allows: s => s.got.has("d"),
   },
@@ -494,7 +499,7 @@ programs["testssl.sh"] = programs.testssl
 
 // What becomes of a command: it runs within the approval at a cost in requests,
 // Adam has to fix it first, or the operator is asked.
-function scanner(input: any, grant: Grant, directory: string): { cost: number; rate: number } | { fix: string } | { ask: string } {
+function scanner(input: any, grant: Grant, directory: string): { cost: number; rate: number; seconds: number } | { fix: string } | { ask: string } {
   const all = words(input?.command)
   if (!all?.length) return { ask: "only one simple command runs without asking" }
   if (input.workdir !== undefined && input.workdir !== directory) return { ask: "it runs in another directory" }
@@ -538,6 +543,7 @@ function scanner(input: any, grant: Grant, directory: string): { cost: number; r
     }
     const value = m[2] ?? all.shift()
     if (value === undefined || !check(value, s)) return (value !== undefined && better(value, check, flag === "u")) || { ask: `${name} ${next} ${m[2] === undefined ? value ?? "" : ""} is outside the approval`.replace(/ +/g, " ") }
+    if (tool.files && check !== save && [value, ...value.split(",")].some(v => v && existsSync(resolve(directory, v)))) return { ask: `${name} would read ${next} from a file of this folder` }
     s.got.set(flag, value)
   }
   const allowed = tool.allows?.(s) ?? true
@@ -547,7 +553,7 @@ function scanner(input: any, grant: Grant, directory: string): { cost: number; r
   ].filter(Boolean)
   if (lacks.length) return { fix: `To run ${name} within the approval, ${lacks.join("; ")}.` }
   const rate = tool.rate ? Number(s.got.get(tool.rate)) : 0
-  return { cost: Math.min(rate * seconds, tool.cost?.(s) ?? Infinity), rate }
+  return { cost: Math.min(rate * seconds, tool.cost?.(s) ?? Infinity), rate, seconds }
 }
 
 const installed = () => {
@@ -651,6 +657,8 @@ export default {
         if (!grant || !live(grant)) return
         const verdict = scanner(event.input, grant, ctx.location.directory)
         if ("fix" in verdict) throw Error(verdict.fix)
+        const left = Math.floor((grant.until - Date.now()) / 1000)
+        if ("cost" in verdict && verdict.seconds > left) throw Error(`The approval ends in ${left} seconds: use a shorter timeout, or ask for a new assessment.`)
         commands.set(typed(event, event.id), { text: String(event.input?.command).trim(), verdict })
         return
       }
@@ -708,19 +716,24 @@ export default {
         const command = commands.get(typed(event, event.source?.id)), verdict = command?.verdict
         const covered = now && verdict && "cost" in verdict && event.resources.length === 1 && event.resources[0] === command!.text
         // An approval of an earlier release has no requests: it did not name the scanners.
-        if (covered && grant.requests !== undefined && verdict.cost <= grant.requests) {
+        let place = true
+        try {
+          if (covered) mkdirSync(join(ctx.location.directory, "adam-work/evidence"), { recursive: true, mode: 0o700 })
+        } catch {
+          place = false
+        }
+        if (covered && place && grant.requests !== undefined && verdict.cost <= grant.requests) {
           grant.left--
           grant.requests -= verdict.cost
           command!.started = Date.now()
           command!.until = grant.until
           await record(event.sessionID, grant)
-          mkdirSync(join(ctx.location.directory, "adam-work/evidence"), { recursive: true, mode: 0o700 })
           event.effect = "allow"
           return
         }
         event.effect = "ask"
         event.message = now
-          ? "Not covered by the assessment approval: " + (covered ? (grant.requests === undefined ? "it was given before Adam had scanners" : "it could use more requests than are left") : verdict && "ask" in verdict ? verdict.ask : "it could not be read") + "."
+          ? "Not covered by the assessment approval: " + (!place ? "adam-work/evidence cannot be created" : covered ? (grant.requests === undefined ? "it was given before Adam had scanners" : "it could use more requests than are left") : verdict && "ask" in verdict ? verdict.ask : "it could not be read") + "."
           : "No assessment approval is active."
         return
       }

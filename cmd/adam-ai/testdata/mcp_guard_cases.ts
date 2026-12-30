@@ -323,7 +323,7 @@ const taught = [...readFileSync(process.env.ADAM_SCAN_SKILL!, "utf8").matchAll(/
 is(taught.length, 8, "one form for each scanner")
 for (const command of taught) is("cost" in scanner({ command }, wide, dir), true, "taught: " + command)
 const told = describe(wide, ["ffuf", "subfinder", "whatweb", "nmap"])
-for (const part of ["your terminal: ffuf, subfinder, whatweb, nmap.", "within 30 minutes", " ffuf: up to 50 requests a second, 100,000 in total", "nmap: up to 300 packets", "public sources"]) is(told.includes(part), true, "the prompt says: " + part)
+for (const part of ["your terminal: ffuf, subfinder, whatweb, nmap.", "within 30 minutes", " ffuf: up to 50 requests a second for each command, 100,000 in total", "nmap: up to 300 packets a second for each command", "public sources"]) is(told.includes(part), true, "the prompt says: " + part)
 is(/scanners|packets|total/.test(describe(wide)), false, "nothing installed, nothing said")
 // Found by an independent review: each of these ran alone.
 mkdirSync(share[0] + "/dirb/wordlists/others", { recursive: true })
@@ -342,6 +342,9 @@ for (const [want, command, grant] of [
   ["fix", N.replace("https://app.example", "http://10.0.0.5:8080")], ["runs", N.replace("https://app.example", "http://10.0.0.5:8080") + " -pt http"], ["fix", N.replace(" -fhr", "")], ["runs", N.replace(" -fhr", " -dr")],
   // nuclei splits its targets at each comma.
   ["asks", N.replace("https://app.example", "https://app.example/,https://other.example/")], ["asks", N.replace("https://app.example", "'https://app.example/?a=1,other.example'")],
+  // A list for the value of a parameter guesses it, whatever its name.
+  ...["?clave=FUZZ", "?a=1&p%61ss=FUZZ", "?id=user-FUZZ"].map(q => ["asks", F.replace("http://app.example/FUZZ", "'http://app.example/" + q + "'")]), ["runs", F.replace("http://app.example/FUZZ", "'http://app.example/?a=1&FUZZ=1'")],
+  ["asks", F + " -H 'X-Original-URL: /admin'"], ["asks", X + " -H 'X-Rewrite-Url: /admin'"], ["runs", F + " -H 'X-Trace: a'"],
   // Adam can put these right without the operator.
   ["fix", WW.replace("https://app.example/", "app.example")], ["fix", N.replace("https://app.example", "app.example")], ["fix", X.replace("https://app.example", "app.example,www.app.example")], ["fix", F.replace("http://app.example/", "app.example/")],
   ["fix", N.replace("https://app.example", "10.0.0.5:8080")], ["fix", F + " -o dirs.json"], ["fix", "timeout 60 nmap --max-rate 9 https://app.example/"], ["asks", N.replace("https://app.example", "other.example")], ["asks", F + " -o ../dirs.json"],
@@ -357,6 +360,13 @@ writeFileSync(dir + "/net/http.rb", "")
 is(verdict(WW), "asks", "whatweb would load Ruby code under this folder")
 rmSync(dir + "/net", { recursive: true })
 is(String((scanner({ command: WW.replace("https://app.example/", "10.0.0.5:8080") }, wide, dir) as any).fix).includes("http://10.0.0.5:8080 or https://10.0.0.5:8080"), true, "the scheme is Adam's to choose")
+// nuclei would read these values from a file with that name.
+for (const [name, command] of [["dos,intrusive,default-login,bruteforce,fuzz", N], ["cve", N + " -tags kev,cve"], ["X-A: b", N + " -H 'X-A: b'"]]) {
+  is(verdict(command), "runs", "no file is called " + name)
+  writeFileSync(dir + "/" + name, "")
+  is(verdict(command), "asks", "a file is called " + name)
+  unlinkSync(dir + "/" + name)
+}
 is(verdict(F, tight), "asks", "the list holds an excluded path")
 is(verdict(F.replace("/FUZZ", "/shop/FUZZ"), tight), "runs", "an exclusion elsewhere")
 is(verdict(N, tight), "asks", "nuclei cannot leave a path out")
@@ -421,6 +431,19 @@ await hooks["tool.execute.after"]({ ...late, status: "completed", result: { cont
 is([reserved, kept.get("assessment/s12").requests].join(), [limits.requests - 4, limits.requests - 4].join(), "a scan of an ended approval returns nothing")
 kept.set("assessment/s11", { ...spent, until: Date.now() + 1e6, requests: 3 })
 is((await run(T, "s11")).startsWith("ask: Not covered"), true, "no requests left")
+kept.set("assessment/s13", { ...spent, until: Date.now() - 1 })
+is(await run(T, "s13"), "ask: No assessment approval is active.", "an expired approval")
+kept.set("assessment/s14", { ...spent, until: Date.now() + 1e6, left: 0 })
+is(await run(T, "s14"), "ask: No assessment approval is active.", "no calls left")
+kept.set("assessment/s15", { ...spent, until: Date.now() + 60_000 })
+is(await run(T, "s15").catch(e => /approval ends in \d+ seconds/.test(e.message)), true, "a scan that would outlast the approval goes back to Adam")
+is(await run(T.replace("600", "30"), "s15"), "allow", "a scan that ends before the approval")
+rmSync(dir + "/adam-work", { recursive: true, force: true })
+writeFileSync(dir + "/adam-work", "")
+kept.set("assessment/s16", { ...spent, until: Date.now() + 1e6 })
+is(await run(T, "s16"), "ask: Not covered by the assessment approval: adam-work/evidence cannot be created.", "no place for the evidence")
+is(kept.get("assessment/s16").requests, limits.requests, "nothing is spent on it")
+unlinkSync(dir + "/adam-work")
 kept.set("assessment/s10", { ...spent, until: Date.now() + 1e6, requests: undefined })
 for (const command of [T, "timeout 60 nmap --max-rate 9 testfire.net", "timeout 60 testssl --warnings batch testfire.net", "timeout 60 subfinder -d testfire.net"])
   is((await run(command, "s10")), "ask: Not covered by the assessment approval: it was given before Adam had scanners.", "an approval from before the scanners: " + command)

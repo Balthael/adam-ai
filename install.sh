@@ -6,8 +6,8 @@ version=v0.1.6-preview.11
 asset="adam-ai-${version}-linux-amd64.tar.gz"
 repository=github.com/Balthael/adam-ai
 # Trust anchors belong to this checkout, not to the download or a mutable "latest" URL.
-archive_sha=4cb3e3b802b7b2e501de23fbbe373e92a581e2ab2cae66d863a6fbf22558557e
-binary_sha=37e6b2b0459e59653aac487daa5f6397f8c0c1293a1cf445b1e1b6d0526efcde
+archive_sha=a7cdf658e2075dc158a22286c0749a7465f050c4e649e5748f9d429bebd5c091
+binary_sha=a0e58c266c10fb3ab8b88ba37e0d43cd9d144c9f89c6f8c63a6c543cda228531
 previous_v016_10_sha=e30bb6d5bb23ce8e0e5cf60c80ce49129ad4e05e4d39fb0200d84b9f3488f5e9
 previous_v016_9_sha=462976f7e5097ddd6f3fe1b37b00172c7698164c01fb782c815def5c0e3da43b
 previous_v016_8_sha=0deabfdb0723b49e6faea8894274c96136fda7e2c826ffc6009fb105ca11c25c

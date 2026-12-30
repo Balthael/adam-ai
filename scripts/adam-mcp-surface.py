@@ -203,7 +203,7 @@ def main():
             assert not assess(sid, inside[:1], lambda _: "reject"), "the approval was lost"
 
             # Scanners in OpenCode's own terminal. They are scripts that print their arguments.
-            assert "ffuf, nmap" in asked_first and "ffuf: up to 50 requests a second, 100,000 in total" in asked_first, asked_first
+            assert "ffuf, nmap" in asked_first and "ffuf: up to 50 requests a second for each command, 100,000 in total" in asked_first, asked_first
             scan = "timeout 60 ffuf -u http://testfire.net/FUZZ -w /opt/seclists/Discovery/Web-Content/common.txt -rate 50"
 
             def shell(command, decision="reject", sid=sid, **more):
@@ -224,6 +224,16 @@ def main():
             messages, count, result = shell("sudo id")
             assert count == 0 and "uid=" not in result, (messages, result)
             print("another host, a chain, another tool or option ask; sudo is refused")
+            # Each reserves 45,000 requests. One that ended gives them back; one in the background keeps them.
+            long = scan.replace("timeout 60", "timeout 900") + " -recursion"
+            whole = session()
+            assert len(assess(whole, [(start[0], {"targets": ["testfire.net"]})], lambda _: "once")) == 1
+            for more in ({}, {}, {}, {"background": True}, {"background": True}):
+                messages, count, result = shell(long, sid=whole, **more)
+                assert count == 0 and ("FAKE_SCANNER" in result) != bool(more), (more, messages, result)
+            messages, count, result = shell(long, sid=whole)
+            assert count == 1 and "more requests than are left" in messages[0], (messages, result)
+            print("a scan that ended returns its requests; one in the background does not")
             fresh = session()
             messages, count, result = shell(scan, sid=fresh)
             assert count == 1 and "FAKE_SCANNER" not in result, (messages, result)

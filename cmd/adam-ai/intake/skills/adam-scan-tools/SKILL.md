@@ -14,17 +14,17 @@ Use to find content, hosts, ports, TLS flaws or known exposures with the operato
 - Only approved hosts. One simple command per call: no `;`, `|`, `&`, `>`, `$` or `*`; quote a URL that has `?` or `&`.
 - Begin with `timeout SECONDS` (1800 or less) and set the rate: 50 requests a second, 300 packets for nmap. These forms run within the approval; other options, tools or hosts ask the operator.
 - Never guess passwords, codes or other people's identifiers with a list. Never use `sudo` or install a tool: give the operator the command.
-- On a block page, 429 or repeated 5xx, stop and halve the rate once.
+- On a block page, 429 or repeated 5xx, stop and halve the rate once. A scan that `-sa` or `--auto-bail` ended early did not cover its list: say so.
 
 ## Decision Gates
 LIST is a path that `adam_start_assessment` returned.
 
 | Question | Command after `timeout 900` |
 | --- | --- |
-| Directories and files | `ffuf -u https://HOST/FUZZ -w LIST -rate 50 -ac -s -of json -o adam-work/evidence/dirs.json` |
+| Directories and files | `ffuf -u https://HOST/FUZZ -w LIST -rate 50 -ac -sa -s -of json -o adam-work/evidence/dirs.json` |
 | Extensions | the same with `-e .php,.bak,.old,.zip` for the detected technology |
 | API routes, parameters | `-u https://HOST/api/FUZZ`, or `-u 'https://HOST/page?FUZZ=1'` with a parameter list |
-| Nested directories | `feroxbuster -u https://HOST/ -w LIST --rate-limit 50 -L 1 -d 2 --no-state -q -o adam-work/evidence/tree.txt` |
+| Nested directories | `feroxbuster -u https://HOST/ -w LIST --rate-limit 50 -L 1 -d 2 --auto-bail --no-state -q -o adam-work/evidence/tree.txt` |
 | Subdomains, without touching them | `subfinder -d HOST -silent -o adam-work/evidence/subdomains.txt` |
 | What answers, technology | `httpx-toolkit -u https://HOST -rl 20 -sc -title -td -json`; `whatweb -a 3 --follow-redirect=same-site https://HOST/` |
 | Known exposures and CVE | `nuclei -u https://HOST -rl 50 -ni -fhr -etags dos,intrusive,default-login,bruteforce,fuzz -s medium,high,critical -jsonl -o adam-work/evidence/nuclei.jsonl -silent` |
