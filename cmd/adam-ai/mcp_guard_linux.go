@@ -19,11 +19,12 @@ var mcpGuard string
 const mcpGuardFile = "adam-mcp-guard.ts"
 
 // releasedMCPGuards are the plugins of v0.1.6-preview.2 to .7, of .8 and .9,
-// and of .10. Only those exact bytes are replaced; add a hash when a release changes it.
+// of .10 and of .11. Only those exact bytes are replaced; add a hash when a release changes it.
 var releasedMCPGuards = []string{
 	"ab6d67d93ee9b0d73bbfaa341b44630a84c009aae39c14e87cf62dbea7a7f964",
 	"6b5706423cb076145cc5aae2109c1a3058b29f061c8382203acb29e19691c6ee",
 	"175a941a58df03d6ec2f5663cd243d7a74e210bed8bbac833bd72a513f5a7c91",
+	"1ede2cf71dc5c736b3a79566cae98dba7c6338aac0642cef851da548d83d713a",
 }
 
 var errMCPGuard = errors.New("plugins/" + mcpGuardFile + " could not be installed, or was changed; existing file preserved")
