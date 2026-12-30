@@ -2,6 +2,8 @@
 
 Instala **Adam-Orchestrator** una vez para tu usuario y selecciónalo desde distintos proyectos de OpenCode. Dirige pruebas de penetración web de los objetivos autorizados que nombras y revisa la evidencia que le aportas. Apruebas cada evaluación una sola vez, con sus objetivos y límites a la vista, y Adam no comparte datos entre proyectos.
 
+**Novedad en [v0.1.6-preview.11](docs/releases/v0.1.6-preview.11.md):** Adam usa tus escáneres de Kali para buscar directorios, subdominios, puertos, fallos de TLS y vulnerabilidades conocidas, dentro de la misma aprobación.
+
 **Novedad en [v0.1.6-preview.10](docs/releases/v0.1.6-preview.10.md):** corrige la memoria: Adam podía perder lo que intentaba guardar, y una carpeta nueva mostraba un error al empezar.
 
 **Novedad en [v0.1.6-preview.9](docs/releases/v0.1.6-preview.9.md):** el instalador no incluye opciones de ningún proveedor de modelos; el modelo lo eliges en OpenCode.
@@ -37,7 +39,7 @@ cd adam-ai
 Si ya tienes el paquete, puedes usar ese mismo instalador sin red:
 
 ```sh
-./install.sh --local /ruta/al/adam-ai-v0.1.6-preview.10-linux-amd64.tar.gz
+./install.sh --local /ruta/al/adam-ai-v0.1.6-preview.11-linux-amd64.tar.gz
 ```
 
 **Linux amd64:** Bash, GNU tar, gzip, coreutils y `flock`. Para clonar necesitas Git; la descarga pública usa `curl` anónimo, sin `gh`. Para una release privada, `./install.sh --private` pide permiso antes de usar una sesión existente de GitHub CLI. No hay cambio automático a credenciales si falla la descarga pública. Las tres vías verifican las mismas huellas del paquete y del ejecutable, e instalan solo `~/.local/bin/adam-ai`. No necesitas Go ni `sudo`.
@@ -69,7 +71,7 @@ Necesitas OpenCode V2 (comprobado con **2.4.3**). No cambies tu agente predeterm
 
 Core instala definiciones en `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/{agents,skills,commands}` y conserva sus recibos y preferencias bajo `${XDG_STATE_HOME:-$HOME/.local/state}/adam-ai/user/`. Solo la parte MCP añade registros y sus denegaciones específicas al archivo de configuración de OpenCode, e instala un plugin propio, `plugins/adam-mcp-guard.ts`, que reserva esas herramientas a Adam. No cambia `AGENTS.md`, credenciales, tus otros plugins ni permisos generales. Las siete skills y el atajo HTTP conservan su funcionamiento. **Evidence, Engagement, Scope y Engram siguen siendo del proyecto**: Global no los busca, copia ni elimina.
 
-Las cinco skills base cubren **engagement**, **alcance**, **evidencia**, **hipótesis** y **revisión de hallazgos**. Las dos especialistas cubren **atributos de cookies** y **política de transporte HTTP/HSTS**. Las [diez skills de pentest web](cmd/adam-ai/README.md#web-testing-skills) dirigen una prueba autorizada, del mapa al informe. Puedes hablar en lenguaje natural o usar `/adam-review-http-evidence`.
+Las cinco skills base cubren **engagement**, **alcance**, **evidencia**, **hipótesis** y **revisión de hallazgos**. Las dos especialistas cubren **atributos de cookies** y **política de transporte HTTP/HSTS**. Las [diez skills de pentest web](cmd/adam-ai/README.md#web-testing-skills) dirigen una prueba autorizada, del mapa al informe. Una más usa [tus propios escáneres](cmd/adam-ai/README.md#scanners-in-your-terminal) para directorios, subdominios, puertos, TLS y fallos conocidos. Puedes hablar en lenguaje natural o usar `/adam-review-http-evidence`.
 
 Prueba: «Misma cookie y alcance. B1: `sid=[redacted]; Secure`. A1: `sid=[redacted]; Secure; HttpOnly`. ¿Qué cambió? Cita ambas evidencias». La comparación corresponde a esas dos capturas; no acredita que el sitio completo sea seguro.
 

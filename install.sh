@@ -2,12 +2,13 @@
 # Install the Adam-AI executable only. Core is a separate, interactive approval.
 set -euo pipefail
 umask 077
-version=v0.1.6-preview.10
+version=v0.1.6-preview.11
 asset="adam-ai-${version}-linux-amd64.tar.gz"
 repository=github.com/Balthael/adam-ai
 # Trust anchors belong to this checkout, not to the download or a mutable "latest" URL.
-archive_sha=72a0510f1553c1e516cdafb80d2c3f844c98356539cc6c65b5720ba2e55799dc
-binary_sha=e30bb6d5bb23ce8e0e5cf60c80ce49129ad4e05e4d39fb0200d84b9f3488f5e9
+archive_sha=23e7a4b6e6195ff9ec95608ee3890661581948bde0f28e5edb4bd5a27fc7d2fc
+binary_sha=a873a37385e3e0993597a952a670a3b438fbad7633258639e24191b8f5b9f44b
+previous_v016_10_sha=e30bb6d5bb23ce8e0e5cf60c80ce49129ad4e05e4d39fb0200d84b9f3488f5e9
 previous_v016_9_sha=462976f7e5097ddd6f3fe1b37b00172c7698164c01fb782c815def5c0e3da43b
 previous_v016_8_sha=0deabfdb0723b49e6faea8894274c96136fda7e2c826ffc6009fb105ca11c25c
 previous_v016_7_sha=feed6a933797a73a98ae911714b0d5f1c396f92b94fa8fb63edafa93b448ea4c
@@ -99,7 +100,7 @@ if [[ -e $target || -L $target ]]; then
         else
             action=Actualizado
         fi ;;
-        "$previous_mvp_sha"|"$previous_preview_sha"|"$previous_v011_sha"|"$previous_v012_sha"|"$previous_v013_sha"|"$previous_v013_1_sha"|"$previous_v014_sha"|"$previous_v014_1_sha"|"$previous_v016_sha"|"$previous_v016_1_sha"|"$previous_v016_2_sha"|"$previous_v016_3_sha"|"$previous_v016_4_sha"|"$previous_v016_5_sha"|"$previous_v016_6_sha"|"$previous_v016_7_sha"|"$previous_v016_8_sha"|"$previous_v016_9_sha") action=Actualizado ;;
+        "$previous_mvp_sha"|"$previous_preview_sha"|"$previous_v011_sha"|"$previous_v012_sha"|"$previous_v013_sha"|"$previous_v013_1_sha"|"$previous_v014_sha"|"$previous_v014_1_sha"|"$previous_v016_sha"|"$previous_v016_1_sha"|"$previous_v016_2_sha"|"$previous_v016_3_sha"|"$previous_v016_4_sha"|"$previous_v016_5_sha"|"$previous_v016_6_sha"|"$previous_v016_7_sha"|"$previous_v016_8_sha"|"$previous_v016_10_sha"|"$previous_v016_9_sha") action=Actualizado ;;
         *) fail "Ejecutable anterior no reconocido; se conserva $target. Revisa su procedencia antes de moverlo." ;;
     esac
 fi
