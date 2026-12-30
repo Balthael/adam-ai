@@ -2,12 +2,13 @@
 //  1. Offers Adam's tools only to adam-orchestrator. Permission rules already
 //     deny them to other agents, but a project's own settings can lift those.
 //  2. Lets the operator approve an assessment once. adam_start_assessment asks
-//     with the exact hosts and limits; until it expires, calls that stay inside
-//     need no other prompt. Everything else asks, also with a saved approval.
+//     with the exact hosts and limits; until it expires, calls and scanner
+//     commands that stay inside need no other prompt. Everything else asks,
+//     also with a saved approval.
 // It never lifts a denial, and if this file fails OpenCode asks for each call.
 // It compares what a call declares. It is not a network filter: a redirect, or
 // code that builds an address at run time, can still reach another host.
-import { lstatSync } from "node:fs"
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs"
 import { join } from "node:path"
 
 const owned = /^adam_(?:user_(engram|codegraph|playwright|burp|interactsh)|(engram|codegraph|playwright)_[0-9a-f]{12})_(.+)$/
@@ -21,11 +22,11 @@ const recalls = (tool: string) => {
 }
 const without = (fields: any) => Object.fromEntries(Object.entries(fields).filter(([name]) => !bound.includes(name)))
 const start = "adam_start_assessment"
-const limits = { hours: 4, longest: 8, calls: 500, targets: 5, exclude: 20 }
+const limits = { hours: 4, longest: 8, calls: 500, requests: 100_000, targets: 5, exclude: 20 }
 
 // A port is kept only when it was written, or for a local service.
 type Target = { host: string; port?: string }
-type Grant = { targets: Target[]; exclude: string[]; hours: number; until: number; left: number }
+type Grant = { targets: Target[]; exclude: string[]; hours: number; until: number; left: number; requests?: number }
 
 const local = (host: string) =>
   /^(localhost|127\.|0\.|10\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[)/.test(host) || !host.includes(".")
@@ -81,15 +82,19 @@ function proposal(input: any): Grant {
   })
   const hours = input?.hours ?? limits.hours
   if (typeof hours !== "number" || !(hours > 0 && hours <= limits.longest)) throw Error(`hours: more than 0, up to ${limits.longest}`)
-  return { targets, exclude, hours, until: 0, left: limits.calls }
+  return { targets, exclude, hours, until: 0, left: limits.calls, requests: limits.requests }
 }
 
-const describe = (g: Grant) =>
+const describe = (g: Grant, scanners: string[] = [], paced = scanners.filter(name => programs[name].rate)) =>
   `Approve this assessment once? Targets: ${g.targets.map(show).join(", ")}. A name includes its www. and any port.` +
   (g.exclude.length ? ` Excluded: ${g.exclude.join(", ")}.` : "") +
   ` For ${g.hours} h or ${g.left} calls in this session, without more prompts: browse and act on those hosts with Playwright,` +
   " send them single requests with Burp and read its history for them, use this folder's memory, and write notes under adam-work/." +
-  " Still asks: another host, Interactsh, Burp settings, uploads, and DELETE, PUT or PATCH requests." +
+  (scanners.length ? ` Also run these scanners against them from your terminal: ${scanners.join(", ")}. Each stops within ${scan.seconds / 60} minutes.` : "") +
+  (paced.length ? ` ${paced.join(", ")}: up to ${scan.rate} requests a second, ${limits.requests.toLocaleString("en")} in total.` : "") +
+  (scanners.includes("nmap") ? ` nmap: up to ${scan.packets} packets a second.` : "") +
+  (scanners.includes("subfinder") ? " subfinder sends the domain to public sources." : "") +
+  " Still asks: another host, any other command, password guessing, Interactsh, Burp settings, uploads, and DELETE, PUT or PATCH requests." +
   " A link or a redirect can open another host; acting there asks." +
   " Adam asks you in the conversation before demonstrating an impact. Revoke with /adam-revoke."
 
@@ -270,6 +275,289 @@ function draft(action: string, resources: readonly string[], directory: string) 
   })
 }
 
+// Scanners run in the operator's terminal, through OpenCode's own shell. One
+// simple command passes without a prompt when it is a known tool, every option
+// is known here, the host is approved and it has a limit. Nothing here runs it.
+const share = ["/usr/share", "/opt"]
+const scan = { rate: 50, packets: 300, seconds: 1800, threads: 40 }
+const apart = ["dos", "intrusive", "default-login", "bruteforce", "fuzz"]
+
+type Scan = { grant: Grant; directory: string; seconds: number; got: Map<string, string>; rest: string[]; lines: string[] }
+type Check = (value: string, s: Scan) => boolean
+type Tool = {
+  flags: Record<string, Check | null> // null: an option without a value
+  alias?: Record<string, string>
+  short?: RegExp // names that take one dash; the others take two. Without it, either
+  attached?: string // one-letter options that may hold their value, as -T3
+  target?: Check // a word that is not an option
+  lacks: (s: Scan) => (string | false | undefined)[] // limits for Adam to add
+  allows?: (s: Scan) => boolean | string // false or the reason to ask
+  rate?: string // the option that sets requests a second
+  cost?: (s: Scan) => number // at most, in requests
+}
+
+// The words of a command without anything a shell would expand or chain.
+function words(command: unknown) {
+  if (typeof command !== "string" || command.length > 4000) return
+  const text = command.trim(), out: string[] = []
+  const word = /[ \t]*((?:[\w@%+:,.\/=-]|'[^'\n]*'|"[^"\\$`!\n]*")+)(?=[ \t]|$)/y
+  while (word.lastIndex < text.length) {
+    const m = word.exec(text)
+    if (!m || m[1].startsWith("=")) return
+    out.push(m[1].replace(/'([^']*)'|"([^"]*)"/g, (_, single, double) => single ?? double))
+  }
+  return out
+}
+
+const some: Check = value => !value.includes("FUZZ")
+const word: Check = value => /^[\w.,-]+$/.test(value)
+const digits: Check = value => /^\d+$/.test(value)
+const oneOf = (...values: string[]): Check => value => values.includes(value)
+// Nothing before the name or odd after it: tools do not all read a URL alike.
+const site: Check = (value, s) => /^https?:\/\/[\w.-]+(?::\d+)?(?:[\/?][^\\]*)?$/i.test(value) && url(s.grant, value) && !excluded(s.grant, [value])
+const sites: Check = (value, s) => value.split(",").every(v => site(v, s))
+const host: Check = (value, s) => /^[\w.-]+$/.test(value) && s.grant.targets.some(t => t.host === bare(value)) && !s.grant.exclude.includes(bare(value))
+const save: Check = (value, s) => value.startsWith("adam-work/evidence/") && draft("edit", [value], s.directory)
+const proxy: Check = value => /^(?:(?:http|socks5):\/\/)?(?:127\.0\.0\.1|localhost):\d+\/?$/.test(value)
+const header: Check = value => {
+  const m = /^([\w-]+) *:/.exec(value)
+  return !!m && some(value, undefined as any) && !/^(host|content-length|transfer-encoding|x-http-method|x-http-method-override|x-method-override)$/i.test(m[1])
+}
+// Only lists to discover content, never of users or passwords.
+const list: Check = (value, s) => {
+  try {
+    const path = realpathSync(value.replace(/:FUZZ$/, "")), st = statSync(path)
+    if (!value.startsWith("/") || !share.some(dir => path.startsWith(dir + "/")) || !st.isFile() || st.size > 50_000_000) return false
+    if (!/\/(?:seclists\/discovery|dirb|dirbuster|wfuzz\/wordlist\/general)\//i.test(path) || /\/others\/|user-?(?:enum|name)|passw/i.test(path)) return false
+    s.lines = readFileSync(path, "latin1").split("\n").filter(line => line.trim())
+    return true
+  } catch {
+    return false
+  }
+}
+
+const atMost = (s: Scan, name: string, most: number, how: string, required = true) => {
+  const value = s.got.get(name)
+  // Zero means no limit to these tools.
+  return value === undefined ? required && `add ${how} ${most} or less` : (Number(value) > most || Number(value) < 1) && `use ${how} from 1 to ${most}`
+}
+const wholePaths = (s: Scan) => !s.grant.exclude.some(x => x.startsWith("/"))
+const endings = (s: Scan) => ["", ...(s.got.get("e")?.split(",") ?? [])]
+// True when only some ports of this host are approved.
+const narrow = (s: Scan, name: string) => !s.grant.targets.some(t => t.host === bare(name) && !t.port && !local(t.host))
+
+// Ruby files, or too many files to tell.
+const ruby = (directory: string) => {
+  try {
+    let seen = 0
+    for (const left = [directory]; left.length; ) {
+      const at = left.pop()!
+      for (const file of readdirSync(at, { withFileTypes: true })) {
+        if (++seen > 20_000 || /\.(?:rb|so)$/.test(file.name)) return true
+        if (file.isDirectory()) left.push(join(at, file.name))
+      }
+    }
+    return false
+  } catch {
+    return true
+  }
+}
+
+const programs: Record<string, Tool> = {
+  ffuf: {
+    flags: {
+      u: (value, s) => site(value, s) && value.split("FUZZ").length === 2 && !/(?:pass|pwd|pin|otp|token|code|secret)[\w-]*=FUZZ/i.test(value),
+      w: list, e: word, X: oneOf("GET", "HEAD", "OPTIONS"), H: header, b: some, o: save, of: oneOf("json", "ejson", "csv", "ecsv", "md", "html"),
+      x: proxy, "replay-proxy": proxy, rate: digits, t: digits, p: word, timeout: digits, maxtime: digits, "maxtime-job": digits,
+      "recursion-depth": oneOf("1", "2"), mmode: word, fmode: word, mc: some, ml: some, mr: some, ms: some, mt: some, mw: some,
+      fc: some, fl: some, fr: some, fs: some, ft: some, fw: some, recursion: null, ac: null, ach: null, ic: null, c: null, s: null, v: null,
+      json: null, or: null, sa: null, se: null, sf: null, raw: null, http2: null, "ignore-body": null, noninteractive: null,
+    },
+    lacks: s => [atMost(s, "rate", scan.rate, "-rate"), atMost(s, "t", scan.threads, "-t", false)],
+    allows: s => {
+      const address = s.got.get("u")
+      if (!address || !s.got.has("w")) return false
+      if (wholePaths(s) || !new URL(address).pathname.includes("FUZZ")) return true
+      if (s.got.has("recursion")) return false
+      const left = s.grant.exclude.filter(x => x.startsWith("/")).map(x => new RegExp("^" + literal(plain(x)) + "(?![\\w-])"))
+      return !s.lines.some(line => endings(s).some(end => {
+        const path = resolved(plain(address.replace("FUZZ", line + end).replace(/^\w+:\/\/[^/]*/, "")))
+        return left.some(x => x.test(path))
+      }))
+    },
+    rate: "rate",
+    cost: s => (s.got.has("recursion") ? Infinity : s.lines.length * endings(s).length),
+  },
+  feroxbuster: {
+    flags: {
+      u: site, w: list, x: word, t: digits, d: oneOf("1", "2", "3"), L: digits, "rate-limit": digits, m: oneOf("GET", "HEAD"), H: header, b: some, a: some,
+      p: proxy, P: proxy, o: save, T: digits, C: word, S: word, W: word, N: word, X: some, s: word, "time-limit": word,
+      n: null, k: null, q: null, silent: null, json: null, A: null, e: null, E: null, B: null, "no-state": null, "dont-extract-links": null, "auto-tune": null, "auto-bail": null,
+    },
+    alias: {
+      url: "u", wordlist: "w", extensions: "x", threads: "t", depth: "d", "scan-limit": "L", methods: "m", headers: "H", cookies: "b", "user-agent": "a", proxy: "p",
+      "replay-proxy": "P", output: "o", timeout: "T", "filter-status": "C", "filter-size": "S", "filter-words": "W", "filter-lines": "N", "filter-regex": "X",
+      "status-codes": "s", "no-recursion": "n", insecure: "k", quiet: "q", "random-agent": "A", "extract-links": "e", "collect-extensions": "E", "collect-backups": "B",
+    },
+    short: /^.$/,
+    // Its rate is for each directory, so only one at a time.
+    lacks: s => [atMost(s, "rate-limit", scan.rate, "--rate-limit"), atMost(s, "t", scan.threads, "-t", false), s.got.get("L") !== "1" && "add -L 1", !s.got.has("no-state") && "add --no-state"],
+    allows: s => s.got.has("u") && s.got.has("w") && wholePaths(s) && !existsSync(join(s.directory, "ferox-config.toml")),
+    rate: "rate-limit",
+  },
+  nuclei: {
+    flags: {
+      u: site, tags: word, etags: word, id: word, eid: word, s: word, es: word, pt: word, rl: digits, c: digits, bs: digits, timeout: digits, retries: digits, mhe: digits,
+      H: header, p: proxy, o: save, as: null, ni: null, duc: null, silent: null, nc: null, j: null, or: null, ot: null, nm: null, ts: null, stats: null, dr: null, fhr: null, ldp: null,
+    },
+    alias: {
+      target: "u", "exclude-tags": "etags", "template-id": "id", "exclude-id": "eid", severity: "s", "exclude-severity": "es", type: "pt", "rate-limit": "rl", concurrency: "c", "bulk-size": "bs",
+      "max-host-error": "mhe", header: "H", proxy: "p", output: "o", "automatic-scan": "as", "no-interactsh": "ni", "disable-update-check": "duc", "no-color": "nc", jsonl: "j",
+      "omit-raw": "or", "omit-template": "ot", "no-meta": "nm", timestamp: "ts", "disable-redirects": "dr", "follow-host-redirects": "fhr", "leave-default-ports": "ldp",
+    },
+    lacks: s => {
+      const left = (s.got.get("etags") ?? "").split(",")
+      return [atMost(s, "rl", scan.rate, "-rl"), !s.got.has("ni") && "add -ni", !s.got.has("fhr") && !s.got.has("dr") && "add -fhr",
+        // Its network templates choose their own port.
+        s.got.has("u") && narrow(s, new URL(s.got.get("u")!).hostname) && s.got.get("pt") !== "http" && "add -pt http", !apart.every(tag => left.includes(tag)) && "add -etags " + apart.join(",")]
+    },
+    allows: s => s.got.has("u") && wholePaths(s),
+    rate: "rl",
+  },
+  "httpx-toolkit": {
+    flags: {
+      // A path that is also a local file would send its lines to the target.
+      u: sites, path: value => [value, ...value.split(",")].every(v => /^\/[\w.,%\/-]*$/.test(v) && !(v.length > 1 && existsSync(v))),
+      rl: digits, t: digits, timeout: digits, retries: digits, H: header, proxy, o: save, hash: word, sc: null, cl: null, ct: null, location: null, favicon: null, rt: null, lc: null, wc: null,
+      title: null, server: null, td: null, method: null, ws: null, ip: null, cname: null, cdn: null, probe: null, j: null, irh: null, silent: null, nc: null, fhr: null, duc: null, "no-stdin": null, http2: null, "tls-grab": null,
+    },
+    alias: {
+      target: "u", "rate-limit": "rl", threads: "t", header: "H", "http-proxy": "proxy", output: "o", "status-code": "sc", "content-length": "cl", "content-type": "ct", "response-time": "rt", "line-count": "lc",
+      "word-count": "wc", "web-server": "server", "tech-detect": "td", websocket: "ws", json: "j", "include-response-header": "irh", "no-color": "nc", "follow-host-redirects": "fhr", "disable-update-check": "duc",
+    },
+    lacks: s => [atMost(s, "rl", scan.rate, "-rl"), atMost(s, "t", scan.threads, "-t", false)],
+    // It joins each address with each path.
+    allows: s => s.got.has("u") && !(s.got.get("path") ?? "").split(",").some(path =>
+      excluded(s.grant, [path, ...s.got.get("u")!.split(",").map(u => u.replace(/[?#].*$/, "").replace(/\/+$/, "") + path)])),
+    rate: "rl",
+    cost: s => s.got.get("u")!.split(",").length * (s.got.get("path") ?? "").split(",").length,
+  },
+  subfinder: {
+    flags: { d: (value, s) => value.split(",").every(v => host(v, s)), s: word, es: word, rl: digits, t: digits, timeout: digits, "max-time": digits, o: save, all: null, recursive: null, silent: null, nc: null, oJ: null, cs: null, nW: null, oI: null, v: null, duc: null },
+    alias: { domain: "d", sources: "s", "exclude-sources": "es", "rate-limit": "rl", output: "o", "no-color": "nc", json: "oJ", "collect-sources": "cs", active: "nW", ip: "oI", "disable-update-check": "duc" },
+    lacks: () => [],
+    allows: s => s.got.has("d"),
+  },
+  whatweb: {
+    flags: {
+      a: oneOf("1", "3"), "follow-redirect": word, "max-redirects": digits, U: some, H: header, c: some, proxy, color: word, t: digits, "open-timeout": digits, "read-timeout": digits, wait: digits,
+      "log-brief": save, "log-json": save, "log-verbose": save, q: null, v: null, "no-errors": null, "no-cookies": null,
+    },
+    alias: { aggression: "a", "user-agent": "U", header: "H", cookie: "c", colour: "color", "max-threads": "t", quiet: "q", verbose: "v" },
+    short: /^.$/,
+    attached: "a",
+    target: site,
+    lacks: s => [!/^(never|same-site)$/.test(s.got.get("follow-redirect") ?? "") && "use --follow-redirect=same-site", atMost(s, "t", scan.threads, "-t", false)],
+    // Level 3 chooses more paths, and Ruby looks for its files here too.
+    allows: s => s.rest.length > 0 && (s.got.get("a") !== "3" || wholePaths(s)) && (!ruby(s.directory) || "whatweb would load the Ruby files of this folder"),
+  },
+  testssl: {
+    flags: {
+      warnings: oneOf("batch", "off"), color: digits, severity: word, "connect-timeout": digits, "openssl-timeout": digits, mapping: word, n: word, proxy, jsonfile: save, "jsonfile-pretty": save, csvfile: save, logfile: save, htmlfile: save,
+      ...Object.fromEntries("p P S s f h c g U H I T R C B O Z W F D J A L e E q wide sneaky ids-friendly show-each disable-rating assume-http ssl-native append overwrite BB".split(" ").map(name => [name, null])),
+    },
+    alias: { protocols: "p", "server-preference": "P", "server-defaults": "S", std: "s", fs: "f", headers: "h", "client-simulation": "c", grease: "g", vulnerable: "U", heartbleed: "H", quiet: "q", nodns: "n", oj: "jsonfile", oJ: "jsonfile-pretty", oC: "csvfile", oL: "logfile", oH: "htmlfile" },
+    short: /^(?:.|o[jJCLH])$/,
+    target: (value, s) => site(/^https:\/\//.test(value) ? value : "https://" + value, s),
+    lacks: s => [!s.got.has("warnings") && "add --warnings batch"],
+    allows: s => s.rest.length === 1,
+  },
+  nmap: {
+    flags: {
+      p: value => /^(?:-|\d{1,5}(?:-\d{1,5})?(?:,\d{1,5}(?:-\d{1,5})?)*)$/.test(value), T: oneOf("0", "1", "2", "3", "4"), "top-ports": digits, "max-rate": digits, "max-retries": digits, "host-timeout": word, "version-intensity": digits,
+      script: value => value.split(",").every(v => /^(?:default|banner|http-(?:title|headers|methods|robots\.txt|server-header)|ssl-(?:cert|enum-ciphers))$/.test(v)),
+      oN: save, oX: save, oG: save, oA: (value, s) => ["nmap", "xml", "gnmap"].every(end => save(value + "." + end, s)), sT: null, sS: null, sV: null, sC: null, sCV: null, Pn: null, n: null, F: null, open: null, reason: null, v: null, vv: null, "version-light": null,
+    },
+    short: /^(?:.|s[TSVC]|sCV|Pn|vv|o[NXGA])$/,
+    attached: "pT",
+    target: host,
+    lacks: s => [atMost(s, "max-rate", scan.packets, "--max-rate")],
+    // A name covers any port; an address, only the ports approved with it.
+    allows: s => s.rest.length > 0 && (wholePaths(s) || !["sC", "sCV", "script"].some(name => s.got.has(name))) && s.rest.every(name => {
+      const ports = s.grant.targets.filter(t => t.host === bare(name)).flatMap(t => (t.port ? [t.port] : ["80", "443"]))
+      return !narrow(s, name) || (s.got.get("p") ?? "none").split(",").every(p => ports.includes(p))
+    }),
+  },
+}
+programs["testssl.sh"] = programs.testssl
+
+// What becomes of a command: it runs within the approval at a cost in requests,
+// Adam has to fix it first, or the operator is asked.
+function scanner(input: any, grant: Grant, directory: string): { cost: number; rate: number } | { fix: string } | { ask: string } {
+  const all = words(input?.command)
+  if (!all?.length) return { ask: "only one simple command runs without asking" }
+  if (input.workdir !== undefined && input.workdir !== directory) return { ask: "it runs in another directory" }
+  let seconds = 0
+  if (all[0] === "timeout") {
+    all.shift()
+    if (all[0] === "-k") all.splice(0, 2)
+    const m = /^(\d+)([sm]?)$/.exec(all.shift() ?? "")
+    if (!m) return { ask: "its time limit cannot be read" }
+    seconds = Number(m[1]) * (m[2] === "m" ? 60 : 1)
+  }
+  const name = all.shift() ?? "", tool = Object.hasOwn(programs, name) ? programs[name] : undefined
+  if (!tool) return { ask: `${name || "it"} is not one of Adam's scanners` }
+  const s: Scan = { grant, directory, seconds, got: new Map(), rest: [], lines: [] }
+  // What Adam can put right without the operator: a missing scheme or folder.
+  const better = (value: string, check: Check, address: boolean) => {
+    const full = ["http://", "https://"].map(scheme => value.split(",").map(v => (/^\w+:\/\//.test(v) ? v : scheme + v)).join(","))
+    if (address && full[0] !== value && full.every(v => check(v, s))) return { fix: `Write the target of ${name} as ${full.join(" or ")}.` }
+    if (/^[\w-][\w.-]*$/.test(value) && check("adam-work/evidence/" + value, s)) return { fix: `Save the output of ${name} as adam-work/evidence/${value}.` }
+    const only = /^https?:\/\/([\w.-]+)\/?$/.exec(value)
+    if (only && check(only[1], s)) return { fix: `Give ${name} only the name: ${only[1]}.` }
+  }
+  while (all.length) {
+    const next = all.shift()!
+    if (!next.startsWith("-")) {
+      if (!tool.target?.(next, s)) return (tool.target && better(next, tool.target, true)) || { ask: `${next} is not an approved target of ${name}` }
+      s.rest.push(next)
+      continue
+    }
+    let m = /^--?([A-Za-z][\w-]*)(?:=([^]*))?$/.exec(next)
+    if (m && tool.short && tool.short.test(m[1]) === next.startsWith("--")) m = null
+    if (tool.attached && !(m && Object.hasOwn(tool.flags, m[1]))) m = new RegExp(`^-([${tool.attached}])([^]+)$`).exec(next) ?? m
+    const flag = m && (tool.alias && Object.hasOwn(tool.alias, m[1]) ? tool.alias[m[1]] : m[1])
+    if (!m || !flag || !Object.hasOwn(tool.flags, flag)) return { ask: `${name} ${next} is not an option Adam uses alone` }
+    const check = tool.flags[flag]
+    if (check && s.got.has(flag) && flag !== "H") return { ask: `${name} -${flag} appears twice` }
+    if (!check) {
+      if (m[2] !== undefined) return { ask: `${name} ${next} cannot be read` }
+      s.got.set(flag, "")
+      continue
+    }
+    const value = m[2] ?? all.shift()
+    if (value === undefined || !check(value, s)) return (value !== undefined && better(value, check, flag === "u")) || { ask: `${name} ${next} ${m[2] === undefined ? value ?? "" : ""} is outside the approval`.replace(/ +/g, " ") }
+    s.got.set(flag, value)
+  }
+  const allowed = tool.allows?.(s) ?? true
+  if (allowed !== true) return { ask: allowed || `${name} would reach something that was not approved` }
+  const lacks = [
+    (!seconds || seconds > scan.seconds) && `start it with \`timeout SECONDS\`, ${scan.seconds} or less`, ...tool.lacks(s),
+  ].filter(Boolean)
+  if (lacks.length) return { fix: `To run ${name} within the approval, ${lacks.join("; ")}.` }
+  const rate = tool.rate ? Number(s.got.get(tool.rate)) : 0
+  return { cost: Math.min(rate * seconds, tool.cost?.(s) ?? Infinity), rate }
+}
+
+const installed = () => {
+  const dirs = (process.env.PATH ?? "").split(":").filter(dir => dir.startsWith("/"))
+  return Object.keys(programs).filter(name => dirs.some(dir => existsSync(join(dir, name))))
+}
+const lists = () =>
+  ["seclists/Discovery/Web-Content/common.txt", "seclists/Discovery/Web-Content/raft-medium-directories.txt", "seclists/Discovery/Web-Content/raft-medium-files.txt",
+    "seclists/Discovery/Web-Content/api/api-endpoints.txt", "seclists/Discovery/Web-Content/burp-parameter-names.txt", "wordlists/dirb/common.txt", "wordlists/dirbuster/directory-list-2.3-medium.txt"]
+    .flatMap(path => share.map(dir => join(dir, path))).filter(path => existsSync(path))
+
 export default {
   id: "adam.mcp-guard",
   async setup(ctx: any) {
@@ -296,6 +584,7 @@ export default {
       if (grant) grants.set(id, grant)
       return grant
     }
+    const live = (grant: Grant) => Date.now() < grant.until && grant.left > 0
     const record = async (id: string, grant: Grant) => {
       grants.set(id, grant)
       await ctx.storage.set(key(id), grant)
@@ -332,7 +621,8 @@ export default {
           return {
             content: `Approved by the operator: ${grant.targets.map(show).join(", ")}, until ${new Date(grant.until).toISOString()}, up to ${grant.left} calls.` +
               (grant.exclude.length ? ` Excluded: ${grant.exclude.join(", ")}.` : "") +
-              " Other hosts and actions still ask. It is not a yes to demonstrate an impact.",
+              ` Scanners installed: ${installed().join(", ") || "none"}. Word lists: ${lists().join(", ") || "none"}.` +
+              " Other hosts, commands and actions still ask. It is not a yes to demonstrate an impact.",
           }
         },
       })
@@ -350,13 +640,37 @@ export default {
       })
     })
 
+    // The permission of a shell call does not say what was typed, so it is read
+    // before. A missing limit goes back to Adam instead of to the operator.
+    const commands = new Map<string, { text: string; verdict: ReturnType<typeof scanner>; started?: number; until?: number }>()
+    const typed = (event: any, id: unknown) => event.sessionID + " " + id
     await ctx.tool.hook("execute.before", async (event: any) => {
+      if (event.agent === adam && event.tool === "shell") {
+        const grant = await recorded(event.sessionID)
+        if (!grant || !live(grant)) return
+        const verdict = scanner(event.input, grant, ctx.location.directory)
+        if ("fix" in verdict) throw Error(verdict.fix)
+        commands.set(typed(event, event.id), { text: String(event.input?.command).trim(), verdict })
+        return
+      }
       if (event.agent === adam && recalls(event.tool) && event.input && typeof event.input === "object") event.input = without(event.input)
     })
 
     // The page the browser is on, as its last answer reported it. After an
     // error it is unknown until the next one.
     await ctx.tool.hook("execute.after", async (event: any) => {
+      const command = commands.get(typed(event, event.id))
+      if (command) {
+        commands.delete(typed(event, event.id))
+        const { started, until, verdict } = command
+        const grant = started && "cost" in verdict && event.result?.metadata?.status !== "running" && (await recorded(event.sessionID))
+        if (grant && grant.until === until) {
+          // It ended before its limit: the requests it could not send come back.
+          const used = Math.ceil(((Date.now() - started) / 1000) * verdict.rate)
+          grant.requests = Math.min(limits.requests, (grant.requests ?? 0) + Math.max(0, verdict.cost - used))
+          await record(event.sessionID, grant)
+        }
+      }
       const tool = owned.exec(event.tool)
       if ((tool?.[1] ?? tool?.[2]) !== "playwright") return
       const browser = tool![0].slice(0, -tool![3].length)
@@ -375,27 +689,51 @@ export default {
       if (event.agent !== adam || event.effect === "deny") return
       if (event.action === start) {
         event.effect = "ask"
-        event.message = describe(event.metadata.grant)
+        event.message = describe(event.metadata.grant, installed())
         return
       }
       const file = event.action === "read" || event.action === "edit"
       const tool = owned.exec(event.action)
-      if (!file && !tool) return
+      if (!file && !tool && event.action !== "shell") return
       const grant = await recorded(event.sessionID)
-      if (!grant) return // One prompt for each call, as OpenCode decides.
-      const live = Date.now() < grant.until && grant.left > 0
-      if (file) {
-        event.effect = live && draft(event.action, event.resources, ctx.location.directory) ? "allow" : "ask"
+      if (!grant) {
+        // One prompt for each call, as OpenCode decides. Allow always on a command
+        // that starts with timeout would open the terminal, so it does not count.
+        if (event.action === "shell" && event.effect === "allow") event.effect = "ask"
         return
       }
-      if (live && covers(event.action, event.metadata?.input, grant, pages.get(event.action.slice(0, -tool![3].length)))) {
+      const now = live(grant)
+      if (event.action === "shell") {
+        const command = commands.get(typed(event, event.source?.id)), verdict = command?.verdict
+        const covered = now && verdict && "cost" in verdict && event.resources.length === 1 && event.resources[0] === command!.text
+        if (covered && verdict.cost <= (grant.requests ?? 0)) {
+          grant.left--
+          grant.requests! -= verdict.cost
+          command!.started = Date.now()
+          command!.until = grant.until
+          await record(event.sessionID, grant)
+          mkdirSync(join(ctx.location.directory, "adam-work/evidence"), { recursive: true, mode: 0o700 })
+          event.effect = "allow"
+          return
+        }
+        event.effect = "ask"
+        event.message = now
+          ? "Not covered by the assessment approval: " + (covered ? "it could use more requests than are left" : verdict && "ask" in verdict ? verdict.ask : "it could not be read") + "."
+          : "No assessment approval is active."
+        return
+      }
+      if (file) {
+        event.effect = now && draft(event.action, event.resources, ctx.location.directory) ? "allow" : "ask"
+        return
+      }
+      if (now && covers(event.action, event.metadata?.input, grant, pages.get(event.action.slice(0, -tool![3].length)))) {
         grant.left--
         await record(event.sessionID, grant)
         event.effect = "allow"
         return
       }
       event.effect = "ask"
-      event.message = (live ? "Not covered by the assessment approval for " : "No assessment approval is active for ") + grant.targets.map(show).join(", ") + "."
+      event.message = (now ? "Not covered by the assessment approval for " : "No assessment approval is active for ") + grant.targets.map(show).join(", ") + "."
     })
   },
 }

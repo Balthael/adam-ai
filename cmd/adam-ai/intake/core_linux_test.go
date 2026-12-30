@@ -199,7 +199,7 @@ func TestProjectFiveSkillPolicyUpgradeAndWithdrawal(t *testing.T) {
 			if !remove {
 				b, err := os.ReadFile(old.target())
 				if err != nil || !strings.Contains(string(b), `model: "fixture/prior#low"`) ||
-					strings.Count(string(b), `"action":"skill"`) != 17 {
+					strings.Count(string(b), `"action":"skill"`) != 18 {
 					t.Fatalf("updated generation missing model or skill rules: %v", err)
 				}
 				coreApply(t, s, corePreview(t, s, CoreConfig{}, true))

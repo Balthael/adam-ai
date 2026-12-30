@@ -76,17 +76,18 @@ const (
 )
 
 const (
-	noMCP   mcpRules = iota // up to v0.1.6-preview.1
-	mcp0162                 // v0.1.6-preview.2 and .3
-	mcp0164                 // v0.1.6-preview.4 to .6
-	mcp0167                 // v0.1.6-preview.7
-	currentMCP
+	noMCP      mcpRules = iota // up to v0.1.6-preview.1
+	mcp0162                    // v0.1.6-preview.2 and .3
+	mcp0164                    // v0.1.6-preview.4 to .6
+	mcp0167                    // v0.1.6-preview.7
+	mcp0170                    // v0.1.6-preview.8 to .10
+	currentMCP                 // with the terminal
 )
 
 var (
 	draftTexts = map[draftRules]string{drafts0160: workDraftsV0160Text, drafts0161: workDraftsV0161Text, drafts0167: workDraftsV0167Text,
 		projectDrafts: projectDraftsText, userDrafts: userDraftsText}
-	mcpTexts = map[mcpRules]string{mcp0162: mcpToolsV0162Text, mcp0164: mcpToolsV0164Text, mcp0167: mcpToolsV0167Text, currentMCP: mcpToolsText}
+	mcpTexts = map[mcpRules]string{mcp0162: mcpToolsV0162Text, mcp0164: mcpToolsV0164Text, mcp0167: mcpToolsV0167Text, mcp0170: mcpToolsText, currentMCP: mcpToolsText}
 )
 
 func publicAgentPath(id string) string { return ".opencode/agents/" + id + ".md" }
@@ -219,7 +220,7 @@ func (r resource) content(model string) string {
 			frontmatter += `,{"action":"skill","resource":` + strconv.Quote(id) + `,"effect":"allow"}`
 		}
 	}
-	if r.mcp == currentMCP {
+	if r.mcp >= mcp0170 {
 		// One approval for an assessment; the plugin asks and applies it.
 		frontmatter += `,{"action":"adam_start_assessment","resource":"*","effect":"ask"}`
 	}
@@ -233,6 +234,11 @@ func (r resource) content(model string) string {
 			// Arbitrary Node code beside a network and a display is not browsing.
 			frontmatter += `,{"action":"adam_*_browser_run_code_unsafe","resource":"*","effect":"deny"}`
 		}
+	}
+	if r.mcp == currentMCP {
+		// Every command asks; the plugin answers for scanners inside an approved
+		// assessment. Administration is the operator's.
+		frontmatter += `,{"action":"shell","resource":"*","effect":"ask"},{"action":"shell","resource":"sudo *","effect":"deny"}`
 	}
 	frontmatter += "]\n"
 	if model != "" {

@@ -11,7 +11,7 @@ metadata:
 Use to build or extend the attack surface of a named web application.
 
 ## Hard Rules
-- Browse as a user first. No wordlists or port scans from here.
+- Browse as a user first. Word lists, subdomains and ports come after, with `adam-scan-tools`.
 - Do not submit destructive or irreversible forms while exploring (delete, pay, send, invite).
 - A path seen in code or `robots.txt` is a candidate until a response confirms it.
 

@@ -45,10 +45,12 @@ var releasedTexts = map[string][]string{
 	"adam-web-assessment": {
 		"a92ed86cc2db617dea41bc934977f1833fa3279b8fceac0c2e007bab9b7d8092",
 		"4a41001c6b11d4701f859f30ec2a2447267d496a9e7e3215dee1bcfa62aaf355",
+		"a1fa16ca90b2e6743dead2ff128fd33645ec59a2ddbbb364d8a3a7e37c2caf32",
 	},
 	"adam-web-recon": {
 		"b0503448c8342ce63480f3d60c325144820802eb8db1b78db833c195d7a9652d",
 		"893970294a75ba2626978b05700f408519a33131df6ef526197c9fff3abe0a2e",
+		"00c5554ef93d6f17b9da57910f2e657aefc08d5c7c6449b23b6afe9a32ae6822",
 	},
 	"adam-web-authentication": {"02e37e1b720c95d201af45db925a19c374d27b669ede3678fc6b664e229f3c37"},
 	"adam-web-token-review":   {"e239ba0be7df5c0fd3dd0eca00c555407b8cc0a15f07d8adb4e38d54a93fa42c"},
@@ -57,7 +59,11 @@ var releasedTexts = map[string][]string{
 	"adam-web-server-side":    {"90c80e0e68353fb32fb95d904912cba6df3da4b845feaa435fc5055c622a1ffc"},
 	"adam-web-client-side":    {"41c25fb9b7d9173e71e59089f3afeb4d402e8ea5d165600b1bf3da1460ae7c91"},
 	"adam-web-business-logic": {"d4b7d3fd48276a390d450ad53c41526466fe5a3fb1f3dc793cfe92c38e07648b"},
-	"adam-web-configuration":  {"a4e29732ee326245041caa735af739b0beedc8f118a35f4ba3220200a50f62a0"},
+	"adam-web-configuration": {
+		"a4e29732ee326245041caa735af739b0beedc8f118a35f4ba3220200a50f62a0",
+		"033e41c6496aa04faa7e6a7a81d1603f8b7bff66e7bd54397eace20986007224",
+	},
+	scanToolsID: {"371c175bb9f885a76ab7c1ff911ed24a1376e7ff144cdbe4860774cb13326b8d"},
 }
 
 // userEdit is the only change a user installation makes to a released text:

@@ -68,10 +68,23 @@ func TestNativeUserMCPSurface(t *testing.T) {
 			if err := os.WriteFile(fixture, []byte(fixtureMCPServer), 0755); err != nil {
 				t.Fatal(err)
 			}
+			// Scanners that only print their arguments, and one word list.
+			tools, lists := filepath.Join(root, "tools"), filepath.Join(root, "seclists")
+			for path, body := range map[string]string{
+				filepath.Join(tools, "ffuf"): "#!/bin/sh\necho FAKE_SCANNER \"$@\"\n", filepath.Join(tools, "nmap"): "#!/bin/sh\necho FAKE_SCANNER \"$@\"\n",
+				filepath.Join(lists, "Discovery", "Web-Content", "common.txt"): "one\ntwo\n",
+			} {
+				if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(body), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
 			args := []string{"--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
 				"--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
 				"--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--dir", "/home/test", "--dir", "/workspace", "--chdir", "/workspace",
-				"--setenv", "HOME", "/home/test", "--setenv", "PATH", "/usr/bin:/bin", "--setenv", "LANG", "C.UTF-8", "--setenv", "DO_NOT_TRACK", "1",
+				"--setenv", "HOME", "/home/test", "--setenv", "PATH", "/tools:/usr/bin:/bin", "--ro-bind", tools, "/tools", "--ro-bind", lists, "/opt/seclists", "--setenv", "LANG", "C.UTF-8", "--setenv", "DO_NOT_TRACK", "1",
 				"--ro-bind", host, "/opencode", "--ro-bind", cfg, "/case", "--ro-bind", fixture, exe}
 			for _, file := range []string{"adam-mcp-surface.py", "opencode_v2_loopback.py", "test-opencode-v2-host.py"} {
 				args = append(args, "--ro-bind", filepath.Join(scripts, file), "/"+file)

@@ -31,10 +31,10 @@ Use for what the deployment exposes: components, defaults, headers, errors and l
 
 ## Execution Steps
 1. Take the technology and hosts from `adam-web-recon`. Set the baseline with an invented path on each host.
-2. Check the few leftovers that match the technology. Do not run a generic list.
+2. Check by hand the few leftovers that match the technology. Lists and known exposures go through `adam-scan-tools`.
 3. Read headers on an HTML page, an API response, an error and a download: they often come from different layers. Look at `Content-Security-Policy`, `X-Content-Type-Options`, framing control, `Referrer-Policy`, `Cache-Control` on private pages, and version banners.
 4. Evaluate CSP by its weakest source: `unsafe-inline` without nonce or hash, wildcards, `data:`, hosts serving JSONP or user files, missing `base-uri` and `object-src`.
-5. Use `adam-http-transport-review` for HSTS and `adam-cookie-attribute-review` for cookies. TLS versions and ciphers are not visible with these tools: mark them not tested or ask for a scan result.
+5. Use `adam-http-transport-review` for HSTS and `adam-cookie-attribute-review` for cookies. For TLS versions, ciphers and certificate use `adam-scan-tools`; without its tool mark them not tested.
 6. For a private page, check whether the browser or a shared cache keeps it after logout.
 
 ## Output Contract

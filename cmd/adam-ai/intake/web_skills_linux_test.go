@@ -12,7 +12,7 @@ import (
 
 // Literal, so that a skill cannot disappear or be granted unnoticed.
 var testWebSkillIDs = []string{"adam-web-assessment", "adam-web-recon", "adam-web-authentication", "adam-web-token-review",
-	"adam-web-access-control", "adam-web-injection", "adam-web-server-side", "adam-web-client-side", "adam-web-business-logic", "adam-web-configuration"}
+	"adam-web-access-control", "adam-web-injection", "adam-web-server-side", "adam-web-client-side", "adam-web-business-logic", "adam-web-configuration", "adam-scan-tools"}
 
 // Tools measured on the pinned Playwright and Interactsh servers and read from
 // PortSwigger's extension source. A procedure must not name anything else.

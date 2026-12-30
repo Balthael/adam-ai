@@ -30,6 +30,12 @@ var operatorContract0167 string
 
 const assessmentMemory0167 = "**Memory.** Use project memory only through Adam's Engram tools. It cannot establish evidence or approval."
 
+// operatorContract0170 is the contract of v0.1.6-preview.8 to .10, kept to
+// recognize and upgrade them. Do not edit it.
+//
+//go:embed legacy/contract-preview-10.md
+var operatorContract0170 string
+
 // useCurrentContract sets what the shipped agent says and which procedures it
 // may load. It grants no tool: content adds those rules.
 func (r *resource) useCurrentContract() {
@@ -43,10 +49,17 @@ func (r *resource) useCurrentContract() {
 	}
 }
 
+// useContract0170 sets the definition of v0.1.6-preview.8 to .10, without the
+// terminal and its procedure.
+func (r *resource) useContract0170() {
+	r.useCurrentContract()
+	r.body, r.mcp, r.agent.Skills = operatorContract0170, mcp0170, releasedSkillIDs()
+}
+
 // useContract0167 sets the definition of v0.1.6-preview.7, which gave drafts
 // only to a project.
 func (r *resource) useContract0167() {
-	r.useCurrentContract()
+	r.useContract0170()
 	r.body, r.agent.Memory = operatorContract0167, assessmentMemory0167
 	r.mcp, r.workDrafts = mcp0167, noDrafts
 	if r.documentProposal {

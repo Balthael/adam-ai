@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,12 +31,26 @@ func TestOneApprovalCoversOnlyTheAssessment(t *testing.T) {
 	if body == mcpGuard {
 		t.Fatal("the plugin no longer exports an object")
 	}
+	// Word lists come from system directories; the cases bring their own.
+	const system = `const share = ["/usr/share", "/opt"]`
+	if !strings.Contains(body, system) {
+		t.Fatal("the plugin no longer names the word list directories")
+	}
+	lists, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = strings.Replace(body, system, fmt.Sprintf("const share = [%q]", lists), 1)
 	file := filepath.Join(t.TempDir(), "guard.mts")
 	if err := os.WriteFile(file, append([]byte(body), cases...), 0600); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(node, "--experimental-strip-types", "--no-warnings", file)
-	cmd.Env = append(os.Environ(), "TMPDIR="+t.TempDir())
+	skill, err := filepath.Abs("intake/skills/adam-scan-tools/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Env = append(os.Environ(), "TMPDIR="+t.TempDir(), "ADAM_SCAN_SKILL="+skill)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, b)
 	}

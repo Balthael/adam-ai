@@ -29,12 +29,13 @@ Load first when the operator asks to test, attack or assess a web application. K
 | Code or trust in the browser | `adam-web-client-side` |
 | Prices, limits, steps, races | `adam-web-business-logic` |
 | Exposed panels, debug, headers, methods, versions | `adam-web-configuration` |
+| Directories, subdomains, ports, TLS, CVE | `adam-scan-tools` |
 
 - **Sessions:** one browser context per account: `browser_tabs` with `action: new` and `isolatedContext: "A"`, then `"B"`. Contexts share nothing.
 - **Authenticated requests:** `browser_evaluate` with same-origin `fetch` and `cache: 'no-store'` sends that context's cookies unseen. Return only status, `redirected`, length, `performance.now()` time and a marker.
 - **Exact bytes** (`../` paths, `Host`, `Origin`, `Cookie`, duplicates, cache tests): Burp `send_http1_request` or `send_http2_request`. They return no timing.
 - **Blind callbacks:** Interactsh or, in Burp Professional, Collaborator.
-- **Volume or attacker hosting** (wordlists, parallel requests, a page or redirect on another origin): prepare it for the operator with Burp `send_to_intruder` or `create_repeater_tab`, or the file to host; give rate and stop condition.
+- **Parallel requests, guessing, attacker hosting:** prepare it for the operator with Burp `send_to_intruder` or `create_repeater_tab`, or the file to host; give the stop condition.
 - Block page, lockout, repeated 5xx or unexpected data: stop that test and report it.
 
 ## Execution Steps

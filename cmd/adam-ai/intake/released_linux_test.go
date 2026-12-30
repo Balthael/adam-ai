@@ -18,7 +18,7 @@ func staticSites(t *testing.T, mode string) (Site, []Site) {
 	t.Helper()
 	lab := labSite(t)
 	s, err := NewUserSite(lab.home, "", "")
-	want := 18 // Seven documentary skills, ten web skills and the HTTP shortcut.
+	want := 19 // Seven documentary skills, ten web skills, the scan tools and the HTTP shortcut.
 	if mode == "project" {
 		s, err = NewProjectSite(lab.workspace, lab.home, "")
 		want += 4 // The document plugin.

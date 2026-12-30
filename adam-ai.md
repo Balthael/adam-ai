@@ -689,6 +689,11 @@ en un solo aviso, sin confirmar cada llamada (ADR 0010). Esa aprobación:
 
 Lo que no cubre vuelve a preguntar. Cambiar los hosts exige una aprobación nueva.
 
+Los escáneres del operador se ejecutan en la terminal del Host. Dentro de una
+evaluación aprobada, solo pasan sin aviso las formas conocidas, contra los hosts
+aprobados y con límite de tiempo y de velocidad (ADR 0012). Cualquier otro
+comando pregunta y muestra su texto; `sudo` está prohibido.
+
 ---
 
 # 19. AGENT != MODEL

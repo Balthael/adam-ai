@@ -79,7 +79,7 @@ func TestU10RetestDraftUpgrade(t *testing.T) {
 	def, err := os.ReadFile(old.target())
 	if err != nil || !strings.Contains(string(def), `model: "fixture/common"`) ||
 		!strings.Contains(string(def), "Retest assessment and finding draft") ||
-		strings.Count(string(def), `"action":"skill"`) != 17 {
+		strings.Count(string(def), `"action":"skill"`) != 18 {
 		t.Fatal("upgrade lost model, retest contract or skill permissions")
 	}
 	if settled := corePreview(t, s, cfg, false); !settled.Verified || settled.Changes() {
@@ -144,7 +144,7 @@ Use the HTTP evidence review workflow in your project instructions. Ask for any 
 	for _, id := range testWebSkillIDs {
 		web += `,{"action":"skill","resource":"` + id + `","effect":"allow"}`
 	}
-	front = strings.Replace(front, "}]", "}"+web+startRule+mcpAskRules+"]", 1)
+	front = strings.Replace(front, "}]", "}"+web+startRule+mcpAskRules+shellRules+"]", 1)
 	if err != nil || !strings.HasPrefix(string(def), front+"\n---\n") || string(def) == prior {
 		t.Fatal("expected an updated contract with the prior permissions plus the adam-work, web skill, assessment and MCP rules")
 	}
@@ -240,8 +240,8 @@ func TestU10ManagedHTTPWorkflow(t *testing.T) {
 					t.Fatal("managed shortcut not installed")
 				}
 				def, err := os.ReadFile(primary)
-				if err != nil || strings.Count(string(def), `"action":"skill"`) != 17 {
-					t.Fatal("expected seventeen exact skill permissions")
+				if err != nil || strings.Count(string(def), `"action":"skill"`) != 18 {
+					t.Fatal("expected eighteen exact skill permissions")
 				}
 				for _, id := range []string{"adam-http-transport-review", "adam-cookie-attribute-review"} {
 					b, err := os.ReadFile(s.workspace + "/.opencode/skills/" + id + "/SKILL.md")

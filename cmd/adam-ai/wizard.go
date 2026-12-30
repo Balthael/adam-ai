@@ -340,6 +340,7 @@ func (f *setupFlow) wizardReview() {
 	if !w.selected(playwrightMCP) {
 		lines = append(lines, "Playwright is not selected: its route, through Burp or direct, stays as it was.")
 	}
+	lines = append(lines, "Adam can use your terminal. It asks before each command, except its scanners inside an assessment you approve.")
 	lines = append(lines, "Your settings are kept. Adam adds only its own entries and a small plugin.")
 	for _, p := range []setupPlan{w.userPlan, w.projectPlan} {
 		lines = append(lines, p.migrations...)

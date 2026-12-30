@@ -138,7 +138,7 @@ func TestProjectOwnershipAndIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, err := filepath.Glob(state + "/adam-ai/projects/*/*")
-	if err != nil || len(files) != 27 { // 25 receipts, preferences and the private document binding
+	if err != nil || len(files) != 28 { // 26 receipts, preferences and the private document binding
 		t.Fatalf("unexpected per-project state: %v %v", files, err)
 	}
 	if p := projectPlan(t, two, intake.CoreConfig{}, true); p.Managed || p.Present || p.Changes() {
@@ -224,12 +224,12 @@ func TestProjectDocumentAdapterInCore(t *testing.T) {
 	permissions := `permissions: [{"action":"*","resource":"*","effect":"deny"},{"action":"adam_propose_document","resource":"proposal","effect":"allow"},{"action":"read","resource":"adam-work/*","effect":"ask"},{"action":"edit","resource":"adam-work/*","effect":"ask"},{"action":"edit","resource":"adam-work/resume/*","effect":"deny"}`
 	for _, id := range []string{"adam-engagement-intake", "adam-scope-handling", "adam-evidence-handling", "adam-hypothesis-handling", "adam-finding-review", "adam-http-transport-review", "adam-cookie-attribute-review",
 		"adam-web-assessment", "adam-web-recon", "adam-web-authentication", "adam-web-token-review", "adam-web-access-control",
-		"adam-web-injection", "adam-web-server-side", "adam-web-client-side", "adam-web-business-logic", "adam-web-configuration"} {
+		"adam-web-injection", "adam-web-server-side", "adam-web-client-side", "adam-web-business-logic", "adam-web-configuration", "adam-scan-tools"} {
 		permissions += `,{"action":"skill","resource":"` + id + `","effect":"allow"}`
 	}
-	permissions += `,{"action":"adam_start_assessment","resource":"*","effect":"ask"},{"action":"adam_user_engram_*","resource":"*","effect":"ask"},{"action":"adam_user_codegraph_*","resource":"*","effect":"ask"},{"action":"adam_user_playwright_*","resource":"*","effect":"ask"},{"action":"adam_user_burp_*","resource":"*","effect":"ask"},{"action":"adam_user_interactsh_*","resource":"*","effect":"ask"},{"action":"adam_engram_*","resource":"*","effect":"ask"},{"action":"adam_codegraph_*","resource":"*","effect":"ask"},{"action":"adam_playwright_*","resource":"*","effect":"ask"},{"action":"adam_*_browser_run_code_unsafe","resource":"*","effect":"deny"}` + "]\n"
+	permissions += `,{"action":"adam_start_assessment","resource":"*","effect":"ask"},{"action":"adam_user_engram_*","resource":"*","effect":"ask"},{"action":"adam_user_codegraph_*","resource":"*","effect":"ask"},{"action":"adam_user_playwright_*","resource":"*","effect":"ask"},{"action":"adam_user_burp_*","resource":"*","effect":"ask"},{"action":"adam_user_interactsh_*","resource":"*","effect":"ask"},{"action":"adam_engram_*","resource":"*","effect":"ask"},{"action":"adam_codegraph_*","resource":"*","effect":"ask"},{"action":"adam_playwright_*","resource":"*","effect":"ask"},{"action":"adam_*_browser_run_code_unsafe","resource":"*","effect":"deny"},{"action":"shell","resource":"*","effect":"ask"},{"action":"shell","resource":"sudo *","effect":"deny"}` + "]\n"
 	if !strings.Contains(body, permissions) {
-		t.Fatal("expected deny-all followed only by the inert proposal, the adam-work ask rules, exact Core skill IDs, the assessment and MCP ask rules and the browser code denial")
+		t.Fatal("expected deny-all followed only by the inert proposal, the adam-work ask rules, exact Core skill IDs, the assessment and MCP ask rules the browser code denial and the shell rules")
 	}
 	if err := s.ApplyCore(projectPlan(t, s, intake.CoreConfig{}, true), true); err != nil {
 		t.Fatal(err)
@@ -443,13 +443,13 @@ func TestProjectConfinementAndConservativeWithdrawal(t *testing.T) {
 	removeExpected("project/.opencode/commands", fs.ModeDir|0700)
 	removeExpected("project/.opencode/commands/adam-review-http-evidence.md", 0600)
 	primary := projectBytes(t, project+"/"+orchestratorPath)
-	if strings.Count(primary, "## Working with the operator") != 1 || strings.Count(primary, `"effect":"allow"`) != 18 ||
+	if strings.Count(primary, "## Working with the operator") != 1 || strings.Count(primary, `"effect":"allow"`) != 19 ||
 		!strings.Contains(primary, `{"action":"adam_propose_document","resource":"proposal","effect":"allow"}`) {
 		t.Fatal("expected one contract and only the scoped project permissions")
 	}
 	for _, skill := range []string{"adam-engagement-intake", "adam-scope-handling", "adam-evidence-handling", "adam-hypothesis-handling", "adam-finding-review", "adam-http-transport-review", "adam-cookie-attribute-review",
 		"adam-web-assessment", "adam-web-recon", "adam-web-authentication", "adam-web-token-review", "adam-web-access-control",
-		"adam-web-injection", "adam-web-server-side", "adam-web-client-side", "adam-web-business-logic", "adam-web-configuration"} {
+		"adam-web-injection", "adam-web-server-side", "adam-web-client-side", "adam-web-business-logic", "adam-web-configuration", "adam-scan-tools"} {
 		dir := "project/.opencode/skills/" + skill
 		removeExpected(dir, fs.ModeDir|0700)
 		removeExpected(dir+"/SKILL.md", 0600)

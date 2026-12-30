@@ -323,8 +323,8 @@ func (f *setupFlow) corePlan(p setupPlan, remove, confirm bool) {
 	network := "No external connections, model calls or transfers. No usage charge."
 	if a.selectProject != nil {
 		private = "Internal roles are not installed or dispatched."
-		skills = "Core skills: Engagement Intake, Scope Handling, Evidence Handling, Hypothesis Handling, Finding Review. Ten web testing skills."
-		access = "Tools: native skill (five Core + two HTTP + ten web IDs only); inert document proposals only. No delegation."
+		skills = "Core skills: Engagement Intake, Scope Handling, Evidence Handling, Hypothesis Handling, Finding Review. Ten web testing skills and Scan Tools."
+		access = "Tools: native skill (five Core + two HTTP + ten web IDs + Scan Tools only); inert document proposals; your terminal, asking before each command except its scanners inside an assessment you approve. No delegation."
 		memory = "Engram references: " + a.referenceStatus() + " for future confirmations only."
 		if remove {
 			memory = "Engram reference access stops. Stored references stay in place."

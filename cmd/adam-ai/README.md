@@ -236,8 +236,8 @@ switch an existing session's model; the other phases do not dispatch work.
 
 | Location | Contents |
 | --- | --- |
-| `.opencode/agents/adam-orchestrator.md` | One primary agent; deny all tools except the inert document proposal, native `skill` for five base, two HTTP and ten web IDs, and the approved MCP and `adam-work/` rules |
-| `.opencode/skills/` | Five Core procedures, HTTP Transport Review, Cookie Attribute Review and the ten [web testing skills](#web-testing-skills) |
+| `.opencode/agents/adam-orchestrator.md` | One primary agent; deny all tools except the inert document proposal, native `skill` for five base, two HTTP, ten web and the scan tools IDs, and the approved MCP, terminal and `adam-work/` rules |
+| `.opencode/skills/` | Five Core procedures, HTTP Transport Review, Cookie Attribute Review the ten [web testing skills](#web-testing-skills) and `adam-scan-tools` |
 | `.opencode/commands/adam-review-http-evidence.md` | Optional chat shortcut for the same managed HTTP evidence workflow |
 | `.opencode/plugins/adam-document/` | Project-only proposal registration and local operator dialogs |
 | `$XDG_STATE_HOME/adam-ai/projects/<path-hash>/` | Private preferences, helper binding, and ownership receipts for this absolute project path (`XDG_STATE_HOME` defaults to `$HOME/.local/state`) |
@@ -326,6 +326,7 @@ When you ask for a test and name the target, Adam opens one prompt with the exac
 | Burp's history for those hosts | The whole history, Burp settings and interception |
 | This folder's Engram memory | Interactsh and CodeGraph |
 | Notes under `adam-work/evidence/`, `findings/` and `reports/` | `adam-work/engagement.json` |
+| [Scanners](#scanners-in-your-terminal) against those hosts, with known options and limits | Any other command, tool or option. A command that starts with `sudo` is refused |
 
 - **Limits.** Four hours and 500 calls by default; ask for another duration, up to eight hours. It belongs to that session: a new one asks again.
 - **Impact is separate.** Before demonstrating one, Adam asks in the conversation for a yes to the exact effect.
@@ -335,6 +336,31 @@ When you ask for a test and name the target, Adam opens one prompt with the exac
 - **Exclusions.** A path covers everything under it, in any encoding: `/admin` and `/admin/*` mean the same. Other wildcards and placeholders are refused, because they could not be checked. A link or a redirect can still open an excluded path or another host; acting there asks.
 - **Burp keeps its own prompts.** Its extension asks before it sends a request or reads the history. Those are Burp's; you can approve the host there.
 - **Not a network filter.** The plugin compares what each call declares. A redirect, or code that builds an address while it runs, can reach another host. Test untrusted targets from a VM with limited egress.
+
+### Scanners in your terminal
+
+Adam runs the security tools that you have installed, through OpenCode's own terminal and with your account. In an approved assessment these run without another prompt, against the approved hosts:
+
+| Tool | For |
+|---|---|
+| `ffuf`, `feroxbuster` | Directories, files, API routes and parameters |
+| `subfinder` | Subdomains, from public sources |
+| `httpx-toolkit`, `whatweb` | What answers and with which technology |
+| `nuclei` | Known exposures and CVE |
+| `testssl` | TLS versions, ciphers and known flaws |
+| `nmap` | Ports and services |
+
+- **Limits.** Each command ends within 30 minutes. `ffuf`, `feroxbuster`, `nuclei` and `httpx-toolkit` send up to 50 requests a second each, and 100,000 in total for the approval; nmap, up to 300 packets a second. `whatweb` and `testssl` have no speed option: they send few requests to one host.
+- **Any other command asks each time**, also after **Allow always**, and shows its text: another tool such as `sqlmap` or `hydra`, an option that is not known, another host, or commands joined with `;` or `|`. Read it before you allow it: it runs with your account.
+- **Word lists** come from `seclists/Discovery`, `dirb`, `dirbuster` or `wfuzz/wordlist/general`, under `/usr/share` or `/opt`. A list of passwords or users asks.
+- **Nothing is installed for you.** On Kali: `sudo apt install ffuf feroxbuster seclists subfinder httpx-toolkit nuclei whatweb testssl.sh nmap`, then `nuclei -update-templates`. Adam uses those it finds and names the missing ones.
+- **nuclei** runs without its external callback server and without the templates for denial of service, intrusive tests, default logins, brute force and fuzzing. Some templates still read a system file or run a harmless command to prove a flaw: reject the command if your engagement forbids it.
+- **With an excluded path**, `nuclei`, `feroxbuster`, `whatweb -a 3` and the nmap scripts ask, because they choose paths on their own.
+- **With only a port approved** on `localhost` or an IP address, scans stay on that port.
+- **`subfinder`** sends the domain to public sources. **`whatweb`** also loads Ruby files from the folder it runs in, so it asks when the folder has some.
+- **`/adam-revoke`** does not stop a scanner that is already running: it ends at its time limit, or stop it in OpenCode.
+
+Results are saved under `adam-work/evidence/`. They are leads: Adam confirms the ones that matter with single requests.
 
 ### Project memory
 
@@ -399,7 +425,7 @@ Ask Adam to test a web application you are authorized to assess, in ordinary lan
 
 **Accounts.** Two test accounts of the same role and one of a higher role unlock the most serious tests. Log in yourself in the visible window: Adam keeps each account in its own isolated browser context and sends most requests without seeing the cookies. Requests that need exact bytes go through Burp, where Adam does see the values you or the history provide.
 
-**Volume stays with you.** Adam has no scanner or shell. For wordlists, fuzzing and parallel requests it prepares the request in Burp Repeater or Intruder and tells you what to run and when to stop.
+**Volume.** Word lists and scans run with [your own tools](#scanners-in-your-terminal), within the limits of the approval. For parallel requests and anything that guesses, Adam prepares the request in Burp Repeater or Intruder and tells you what to run and when to stop.
 
 **What it does not prove.** A completed run is not a certification: Adam reports what it tested, what it did not and why. The procedures were checked for loading, routing and tool names on OpenCode 2.4.3; the quality of an assessment depends on the model and needs a test on your own lab.
 

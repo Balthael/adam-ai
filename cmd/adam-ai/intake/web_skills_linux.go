@@ -8,7 +8,7 @@ import (
 // webSkills holds one procedure per file, loaded by the agent only when its
 // question arises. They grant no tool: each call still asks the operator.
 //
-//go:embed skills/adam-web-*/SKILL.md
+//go:embed skills/adam-web-*/SKILL.md skills/adam-scan-tools/SKILL.md
 var webSkills embed.FS
 
 // webInstructions closed the contract of v0.1.6-preview.5 and .6. It is kept to
@@ -28,7 +28,10 @@ var webSkillNames = [...]struct{ id, name string }{
 	{"adam-web-client-side", "Web Client Side"},
 	{"adam-web-business-logic", "Web Business Logic"},
 	{"adam-web-configuration", "Web Configuration"},
+	{scanToolsID, "Scan Tools"},
 }
+
+const scanToolsID = "adam-scan-tools"
 
 func webSkillResources() []resource {
 	var out []resource
@@ -54,6 +57,11 @@ func productionSkillIDs() []string {
 		ids = append(ids, skill.id)
 	}
 	return ids
+}
+
+// releasedSkillIDs are the ones of v0.1.6-preview.5 to .10.
+func releasedSkillIDs() []string {
+	return slices.DeleteFunc(productionSkillIDs(), func(id string) bool { return id == scanToolsID })
 }
 
 // userReviewBody is the user contract up to v0.1.6-preview.4.

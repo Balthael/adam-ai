@@ -31,7 +31,7 @@ func TestDefensiveReviewDelivery(t *testing.T) {
 			// In any folder: only adam-work/, and always with ask.
 			work := `{"action":"read","resource":"adam-work/*","effect":"ask"},{"action":"edit","resource":"adam-work/*","effect":"ask"},{"action":"edit","resource":"adam-work/resume/*","effect":"deny"}`
 			if !ok || strings.Count(header, `"action":"read"`) != 1 || strings.Count(header, `"action":"edit"`) != 2 ||
-				!strings.Contains(header, work) || strings.Count(header, `"action":"skill"`) != 17 {
+				!strings.Contains(header, work) || strings.Count(header, `"action":"skill"`) != 18 {
 				t.Fatal("changed production permissions")
 			}
 			for _, mark := range []string{"one grouped question", "confirmed in this session", "not evidence of a call", "audit_event.py", "source inspection only",

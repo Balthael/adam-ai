@@ -179,6 +179,7 @@ def main():
             assert "Approved by the operator" in results[0] and len(results) == 5 and "PONG_REACHED" in results[4], results
             assert results[4] == 'PONG_REACHED {"query": "x"}' and list(schemas["adam_user_engram_mem_context"]["properties"]) == ["query"], (results[4], schemas["adam_user_engram_mem_context"])
             print("memory: Adam is not offered a project, and an invented one never reaches the server")
+            asked_first = asked[0][1]
             print("one approval, then", len(inside), "calls without a prompt:", asked[0][1])
             writers = {"write": lambda f: {"path": "adam-work/" + f, "content": "# note"}, "patch": lambda f: {"patchText": note.format(f)}}
             writer = next(name for name in writers if name in offered[0])
@@ -200,6 +201,33 @@ def main():
             assert len(assess(sid, [(play + "browser_navigate", {"url": "http://third.example/"})], lambda _: "reject")) == 1
             print("Allow always for one host: the next one still asks")
             assert not assess(sid, inside[:1], lambda _: "reject"), "the approval was lost"
+
+            # Scanners in OpenCode's own terminal. They are scripts that print their arguments.
+            assert "ffuf, nmap" in asked_first and "ffuf: up to 50 requests a second, 100,000 in total" in asked_first, asked_first
+            scan = "timeout 60 ffuf -u http://testfire.net/FUZZ -w /opt/seclists/Discovery/Web-Content/common.txt -rate 50"
+
+            def shell(command, decision="reject", sid=sid, **more):
+                asked = assess(sid, [("shell", {"command": command, **more})], lambda _: decision)
+                return [m for a, m in asked if a == "shell"], len(asked), str(results)
+            messages, count, result = shell(scan + " -o adam-work/evidence/dirs.json")
+            assert count == 0 and "FAKE_SCANNER -u http://testfire.net/FUZZ" in result, (messages, result)
+            assert (Path.cwd() / "adam-work/evidence").is_dir()
+            messages, count, result = shell(scan.replace(" -rate 50", ""))
+            assert count == 0 and "add -rate 50 or less" in result and "FAKE_SCANNER" not in result, (messages, result)
+            print("a scanner within the limits runs without a prompt; without one Adam is told, not the operator")
+            for command, why in ((scan.replace("testfire.net", "other.example"), "outside the approval"), (scan + "; id", "one simple command"),
+                                 ("curl http://testfire.net/", "not one of Adam's scanners"), ("nmap -iL x", "not an option"), ("eval id", "not one of Adam's scanners")):
+                messages, count, result = shell(command)
+                assert count == 1 and why in messages[0] and "FAKE_SCANNER" not in result, (command, messages, result)
+            messages, count, result = shell("echo OPERATOR_AGREED", "once")
+            assert count == 1 and "OPERATOR_AGREED" in result, (messages, result)
+            messages, count, result = shell("sudo id")
+            assert count == 0 and "uid=" not in result, (messages, result)
+            print("another host, a chain, another tool or option ask; sudo is refused")
+            fresh = session()
+            messages, count, result = shell(scan, sid=fresh)
+            assert count == 1 and "FAKE_SCANNER" not in result, (messages, result)
+            print("without an assessment every command asks")
             assert "adam-revoke" in [c["name"] for c in api("/api/command" + query)["data"]]
             api(f"/api/session/{sid}/command", {"name": "adam-revoke", "text": ""})
             api(f"/api/experimental/session/{sid}/wait", {}, timeout=15)

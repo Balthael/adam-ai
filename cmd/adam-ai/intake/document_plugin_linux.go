@@ -198,14 +198,15 @@ func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan
 			review               bool // review description and objective, from v0.1.4
 			drafts               draftRules
 			mcp                  mcpRules
-			contract0167         bool // v0.1.6-preview.7, whole
+			whole                func(*resource) // the definition of a release, from v0.1.6-preview.7
 		}
 		allSkills, baseSkills := documentarySkillIDs(), projectSkillIDs[:]
 		userBody, projectBody := userReviewBody(), projectReviewBody()
 		previous := []generation{
-			// v0.1.6-preview.7; .5 and .6; .4; .2 and .3; then v0.1.4 to v0.1.6-preview.1.
-			{contract0167: true},
-			{contextual: true, body: userBody + "\n" + webInstructions, skills: productionSkillIDs(), review: true, mcp: mcp0164},
+			// v0.1.6-preview.8 to .10; .7; .5 and .6; .4; .2 and .3; then v0.1.4 to v0.1.6-preview.1.
+			{whole: (*resource).useContract0170},
+			{whole: (*resource).useContract0167},
+			{contextual: true, body: userBody + "\n" + webInstructions, skills: releasedSkillIDs(), review: true, mcp: mcp0164},
 			{contextual: true, body: userBody, skills: allSkills, review: true, mcp: mcp0164},
 			{contextual: true, body: userBody, skills: allSkills, review: true, mcp: mcp0162},
 			{contextual: true, body: userBody, skills: allSkills, review: true},
@@ -213,9 +214,10 @@ func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan
 		}
 		if s.project {
 			previous = []generation{
-				// v0.1.6-preview.7; .5 and .6; .4; .2 and .3; .1; v0.1.6-preview; then v0.1.4 and v0.1.5.
-				{proposal: true, contract0167: true},
-				{proposal: true, contextual: true, body: projectBody + "\n" + webInstructions, skills: productionSkillIDs(), review: true, drafts: drafts0161, mcp: mcp0164},
+				// v0.1.6-preview.8 to .10; .7; .5 and .6; .4; .2 and .3; .1; v0.1.6-preview; then v0.1.4 and v0.1.5.
+				{proposal: true, whole: (*resource).useContract0170},
+				{proposal: true, whole: (*resource).useContract0167},
+				{proposal: true, contextual: true, body: projectBody + "\n" + webInstructions, skills: releasedSkillIDs(), review: true, drafts: drafts0161, mcp: mcp0164},
 				{proposal: true, contextual: true, body: projectBody, skills: allSkills, review: true, drafts: drafts0161, mcp: mcp0164},
 				{proposal: true, contextual: true, body: projectBody, skills: allSkills, review: true, drafts: drafts0161, mcp: mcp0162},
 				{proposal: true, contextual: true, body: projectBody, skills: allSkills, review: true, drafts: drafts0161},
@@ -239,8 +241,8 @@ func (s Site) previewCorePart(remove bool, policy DocumentReferencePolicy) (Plan
 			if prior.review {
 				legacy.resource.description, legacy.resource.agent.Objective = reviewDescription, reviewObjective
 			}
-			if prior.contract0167 {
-				legacy.resource.useContract0167()
+			if prior.whole != nil {
+				prior.whole(&legacy.resource)
 			}
 			old, oldErr := legacy.Preview(true)
 			if errors.Is(oldErr, errUnrecognizedReceipt) {
