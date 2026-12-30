@@ -407,7 +407,8 @@ const programs: Record<string, Tool> = {
   },
   nuclei: {
     flags: {
-      u: site, tags: word, etags: word, id: word, eid: word, s: word, es: word, pt: word, rl: digits, c: digits, bs: digits, timeout: digits, retries: digits, mhe: digits,
+      u: (value, s) => !value.includes(",") && site(value, s), // it splits a list of targets
+      tags: word, etags: word, id: word, eid: word, s: word, es: word, pt: word, rl: digits, c: digits, bs: digits, timeout: digits, retries: digits, mhe: digits,
       H: header, p: proxy, o: save, as: null, ni: null, duc: null, silent: null, nc: null, j: null, or: null, ot: null, nm: null, ts: null, stats: null, dr: null, fhr: null, ldp: null,
     },
     alias: {
@@ -706,9 +707,10 @@ export default {
       if (event.action === "shell") {
         const command = commands.get(typed(event, event.source?.id)), verdict = command?.verdict
         const covered = now && verdict && "cost" in verdict && event.resources.length === 1 && event.resources[0] === command!.text
-        if (covered && verdict.cost <= (grant.requests ?? 0)) {
+        // An approval of an earlier release has no requests: it did not name the scanners.
+        if (covered && grant.requests !== undefined && verdict.cost <= grant.requests) {
           grant.left--
-          grant.requests! -= verdict.cost
+          grant.requests -= verdict.cost
           command!.started = Date.now()
           command!.until = grant.until
           await record(event.sessionID, grant)
@@ -718,7 +720,7 @@ export default {
         }
         event.effect = "ask"
         event.message = now
-          ? "Not covered by the assessment approval: " + (covered ? "it could use more requests than are left" : verdict && "ask" in verdict ? verdict.ask : "it could not be read") + "."
+          ? "Not covered by the assessment approval: " + (covered ? (grant.requests === undefined ? "it was given before Adam had scanners" : "it could use more requests than are left") : verdict && "ask" in verdict ? verdict.ask : "it could not be read") + "."
           : "No assessment approval is active."
         return
       }

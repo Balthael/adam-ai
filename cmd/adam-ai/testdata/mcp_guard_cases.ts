@@ -340,6 +340,8 @@ for (const [want, command, grant] of [
   ["asks", WW + " -a 3", but("/x")], ["runs", WW, but("/x")], ["asks", "timeout 60 nmap --max-rate 9 -sC app.example", but("/x")], ["asks", "timeout 60 nmap --max-rate 9 --script http-title app.example", but("/x")], ["runs", "timeout 60 nmap --max-rate 9 -sV app.example", but("/x")],
   ["asks", F.replace(lab + "/common.txt", share[0] + "/dirb/wordlists/others/best1050.txt")], ["asks", F.replace(lab + "/common.txt", share[0] + "/dirb/wordlists/apache-user-enum-1.0.txt")],
   ["fix", N.replace("https://app.example", "http://10.0.0.5:8080")], ["runs", N.replace("https://app.example", "http://10.0.0.5:8080") + " -pt http"], ["fix", N.replace(" -fhr", "")], ["runs", N.replace(" -fhr", " -dr")],
+  // nuclei splits its targets at each comma.
+  ["asks", N.replace("https://app.example", "https://app.example/,https://other.example/")], ["asks", N.replace("https://app.example", "'https://app.example/?a=1,other.example'")],
   // Adam can put these right without the operator.
   ["fix", WW.replace("https://app.example/", "app.example")], ["fix", N.replace("https://app.example", "app.example")], ["fix", X.replace("https://app.example", "app.example,www.app.example")], ["fix", F.replace("http://app.example/", "app.example/")],
   ["fix", N.replace("https://app.example", "10.0.0.5:8080")], ["fix", F + " -o dirs.json"], ["fix", "timeout 60 nmap --max-rate 9 https://app.example/"], ["asks", N.replace("https://app.example", "other.example")], ["asks", F + " -o ../dirs.json"],
@@ -420,7 +422,8 @@ is([reserved, kept.get("assessment/s12").requests].join(), [limits.requests - 4,
 kept.set("assessment/s11", { ...spent, until: Date.now() + 1e6, requests: 3 })
 is((await run(T, "s11")).startsWith("ask: Not covered"), true, "no requests left")
 kept.set("assessment/s10", { ...spent, until: Date.now() + 1e6, requests: undefined })
-is((await run(T, "s10")).startsWith("ask: Not covered"), true, "an approval from before the scanners")
+for (const command of [T, "timeout 60 nmap --max-rate 9 testfire.net", "timeout 60 testssl --warnings batch testfire.net", "timeout 60 subfinder -d testfire.net"])
+  is((await run(command, "s10")), "ask: Not covered by the assessment approval: it was given before Adam had scanners.", "an approval from before the scanners: " + command)
 is((await run(T.replace("adam", "x"), "s7", { agent: "build" })), "ask", "another agent")
 console.log(failed ? failed + " failed" : "all decisions hold")
 process.exit(failed ? 1 : 0)
