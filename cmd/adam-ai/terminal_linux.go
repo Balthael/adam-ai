@@ -194,6 +194,7 @@ func coreReview(site intake.Site, ready func(routing.Preferences) error, referen
 			return setupPlan{}, err
 		}
 		v := setupPlan{kind: "core", lines: p.Lines, migrations: p.Migrations, workspace: p.Workspace, conflict: p.Conflict, present: p.Present, managed: p.Managed, verified: p.Verified}
+		v.updated, v.added, v.current = p.Files()
 		if p.Changes() {
 			v.apply = func() error {
 				if !remove {

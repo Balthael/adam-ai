@@ -29,33 +29,90 @@ var releasedMCPGuards = []string{
 
 var errMCPGuard = errors.New("plugins/" + mcpGuardFile + " could not be installed, or was changed; existing file preserved")
 
+const (
+	guardUpdate = "update to " + release
+	guardEdited = "changed since it was installed: it is kept, and no new server is registered"
+)
+
+// guardChange says what an installation would do with the plugin.
+func guardChange(config string) string {
+	b, err := readMCPFile(filepath.Join(config, "plugins"), mcpGuardFile)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return "install " + release
+	case err == nil && string(b) == mcpGuard:
+		return upToDate
+	case err == nil && slices.Contains(releasedMCPGuards, fmt.Sprintf("%x", sha256.Sum256(b))):
+		return guardUpdate
+	}
+	return guardEdited
+}
+
+// pluginPanel can only update the plugin. It does not depend on the packages or
+// the registrations, so a problem there never leaves an earlier plugin unseen.
+func pluginPanel(home, config string) (*mcpPanel, error) {
+	c, err := projectpaths.UserMCP(home, config, false)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	p := &mcpPanel{global: true, directory: c.Path(), guard: guardChange(c.Path())}
+	p.refresh = func() error {
+		c, err := projectpaths.UserMCP(home, config, false)
+		if err != nil {
+			return err
+		}
+		defer c.Close()
+		dir, err := c.Open(nil)
+		if err != nil {
+			return err
+		}
+		defer dir.Close()
+		return p.installPlugin(dir)
+	}
+	return p, nil
+}
+
+func (p *mcpPanel) installPlugin(config *os.File) (err error) {
+	if p.guard, err = installMCPGuard(config); err != nil {
+		p.refused = err.Error()
+		return err
+	}
+	p.changed, p.updated = p.changed || p.guard != upToDate, p.updated || p.guard == "updated"
+	return nil
+}
+
 // installMCPGuard publishes the plugin beside the user settings. It must be in
-// place before any server is enabled, and it never replaces an edited file.
-func installMCPGuard(config *os.File) error {
+// place before any server is enabled, and it never replaces an edited file. It
+// returns what it did.
+func installMCPGuard(config *os.File) (string, error) {
 	if err := unix.Mkdirat(int(config.Fd()), "plugins", 0700); err != nil && err != unix.EEXIST {
-		return errMCPGuard
+		return "", errMCPGuard
 	}
 	fd, err := unix.Openat(int(config.Fd()), "plugins", projectpaths.DirectoryFlags, 0)
 	if err != nil {
-		return errMCPGuard
+		return "", errMCPGuard
 	}
 	defer unix.Close(fd)
 	var st unix.Stat_t
 	if unix.Fstat(fd, &st) != nil || st.Uid != uint32(os.Geteuid()) || st.Mode&0022 != 0 {
-		return errors.New("the OpenCode plugins directory is writable by others; restrict it and reopen the plan")
+		return "", errors.New("the OpenCode plugins directory is writable by others; restrict it and reopen the plan")
 	}
-	dir := fmt.Sprintf("/proc/self/fd/%d", fd)
+	dir, did := fmt.Sprintf("/proc/self/fd/%d", fd), "installed"
 	if b, err := readMCPFile(dir, mcpGuardFile); err == nil && slices.Contains(releasedMCPGuards, fmt.Sprintf("%x", sha256.Sum256(b))) {
 		if err := replaceMCPGuard(dir); err != nil {
-			return errMCPGuard
+			return "", errMCPGuard
 		}
-	} else if err := publishMCP(dir, mcpGuardFile, []byte(mcpGuard)); err != nil && !errors.Is(err, os.ErrExist) {
-		return errMCPGuard
+		did = "updated"
+	} else if err := publishMCP(dir, mcpGuardFile, []byte(mcpGuard)); errors.Is(err, os.ErrExist) {
+		did = upToDate
+	} else if err != nil {
+		return "", errMCPGuard
 	}
 	if b, err := readMCPFile(dir, mcpGuardFile); err != nil || string(b) != mcpGuard {
-		return errMCPGuard
+		return "", errMCPGuard
 	}
-	return nil
+	return did, nil
 }
 
 // replaceMCPGuard renames a complete new file over the released one, so the

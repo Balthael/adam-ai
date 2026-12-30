@@ -33,18 +33,27 @@ chmod 700 "$HOME/.local"; chmod 755 "$HOME/.local/bin"
 rm -- "$target"
 "$installer" --local "$asset" >"$t/first"
 grep -F 'PATH=' "$t/first" >/dev/null
-[[ $("$target" --version) == 'Adam-AI v0.1.6-preview.11' ]]
+[[ $("$target" --version) == 'Adam-AI v0.1.6-preview.12' ]]
 inode=$(stat -c %i "$target")
-"$installer" --local "$asset" >/dev/null
+"$installer" --local "$asset" >"$t/again"
+grep -Fq 'Ya tienes Adam-AI v0.1.6-preview.12' "$t/again"
+grep -Fq 'pone al día el agente, las skills y el plugin' "$t/again"
 [[ $(stat -c %i "$target") == "$inode" ]]
+chmod 000 "$target"
+if "$installer" --local "$asset" 2>"$t/unread"; then exit 1; fi
+grep -Fq 'No se puede leer' "$t/unread"
+[[ $(stat -c '%i %a' "$target") == "$inode 0" ]]
+chmod 700 "$target"
 
 install -m700 "$previous" "$target"
 old=$(sha256sum "$target")
 cp -- "$asset" "$t/bad.tgz"; printf x >> "$t/bad.tgz"
 if "$installer" --local "$t/bad.tgz"; then exit 1; fi
 [[ $(sha256sum "$target") == "$old" ]]
-"$installer" --local "$asset"
-[[ $("$target" --version) == 'Adam-AI v0.1.6-preview.11' ]]
+"$installer" --local "$asset" >"$t/update"
+grep -Fq "Actualizado: $("$previous" --version) → v0.1.6-preview.12" "$t/update"
+grep -Fq 'Falta ese paso para actualizar también el agente, las skills y el plugin.' "$t/update"
+[[ $("$target" --version) == 'Adam-AI v0.1.6-preview.12' ]]
 printf 'operator-owned\n' > "$target"
 if "$installer" --local "$asset"; then exit 1; fi
 [[ $(cat "$target") == operator-owned ]]
@@ -60,8 +69,10 @@ cat > "$t/bin/curl" <<'SH'
 #!/bin/bash
 set -eu
 echo curl >> "$CALLS"
+[[ -t 2 ]] && want=--progress-bar || want=--silent
+[[ " $* " == *" $want "* ]]
 [[ ! -v GH_TOKEN && ! -v GITHUB_TOKEN ]]
-[[ $1 == --disable && ${!#} == https://github.com/Balthael/adam-ai/releases/download/v0.1.6-preview.11/adam-ai-v0.1.6-preview.11-linux-amd64.tar.gz ]]
+[[ $1 == --disable && ${!#} == https://github.com/Balthael/adam-ai/releases/download/v0.1.6-preview.12/adam-ai-v0.1.6-preview.12-linux-amd64.tar.gz ]]
 [[ ${FAIL_FETCH:-0} == 0 ]] || exit 22
 while [[ $# -gt 0 && $1 != --output ]]; do shift; done
 cp -- "$FIXTURE_ASSET" "$2"
@@ -71,8 +82,8 @@ cat > "$t/bin/gh" <<'SH'
 set -eu
 echo gh >> "$CALLS"
 [[ ! -v GH_TOKEN && ! -v GITHUB_TOKEN && $GH_PROMPT_DISABLED == 1 ]]
-[[ $# == 9 && $1 == release && $2 == download && $3 == v0.1.6-preview.11 ]]
-[[ $4 == --repo && $5 == github.com/Balthael/adam-ai && $6 == --pattern && $7 == adam-ai-v0.1.6-preview.11-linux-amd64.tar.gz && $8 == --output ]]
+[[ $# == 9 && $1 == release && $2 == download && $3 == v0.1.6-preview.12 ]]
+[[ $4 == --repo && $5 == github.com/Balthael/adam-ai && $6 == --pattern && $7 == adam-ai-v0.1.6-preview.12-linux-amd64.tar.gz && $8 == --output ]]
 [[ ${FAIL_FETCH:-0} == 0 ]] || exit 22
 cp -- "$FIXTURE_ASSET" "$9"
 SH
@@ -83,12 +94,17 @@ rm -- "$CALLS"
 "$installer" </dev/null
 [[ $(cat "$CALLS") == curl && -x $target ]]
 rm -- "$target" "$CALLS"
+# In a terminal the download shows its progress.
+script -qefc "$installer" /dev/null </dev/null >"$t/tty"
+grep -Fq 'Descargando Adam-AI v0.1.6-preview.12' "$t/tty"
+[[ $(cat "$CALLS") == curl && -x $target ]]
+rm -- "$target" "$CALLS"
 if printf 'n\n' | "$installer" --private; then exit 1; fi
 [[ ! -e $CALLS && ! -e $target ]]
 if printf 's\n' | FAIL_FETCH=1 "$installer" --private; then exit 1; fi
 [[ $(cat "$CALLS") == gh && ! -e $target ]]
 printf 's\n' | "$installer" --private
-[[ $("$target" --version) == 'Adam-AI v0.1.6-preview.11' ]]
+[[ $("$target" --version) == 'Adam-AI v0.1.6-preview.12' ]]
 "$installer" --local "$asset" </dev/null
 [[ $(cat "$CALLS") == $'gh\ngh' ]]
 printf '#!/bin/sh\ncase "$1" in -s) echo Linux;; -m) echo aarch64;; esac\n' > "$t/bin/uname"

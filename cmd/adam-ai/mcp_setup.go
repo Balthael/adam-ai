@@ -23,11 +23,17 @@ type mcpPanel struct {
 	check     func(context.Context) []string
 	work      func(context.Context) []string
 
-	step    func(i int, state, detail string) // optional progress
-	failed  string                            // why nothing was registered
-	missing string                            // host dependency the operator must install
-	kept    []string                          // registrations left as they were
-	proxy   *bool                             // send Playwright through Burp; nil keeps the saved choice
+	step    func(i int, state, detail string)        // optional progress
+	load    func(i int, part float64, detail string) // the same inside a download
+	guard   string                                   // what is planned, then done, with the plugin
+	refused string                                   // why the plugin could not be installed
+	refresh func() error                             // updates only the plugin
+	changed bool                                     // something was installed, registered or set
+	updated bool                                     // something of an earlier version was replaced
+	failed  string                                   // why nothing was registered
+	missing string                                   // host dependency the operator must install
+	kept    []string                                 // registrations left as they were
+	proxy   *bool                                    // send Playwright through Burp; nil keeps the saved choice
 }
 
 func (p *mcpPanel) selectedNames() []string {

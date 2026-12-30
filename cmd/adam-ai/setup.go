@@ -8,6 +8,8 @@ type setupPlan struct {
 	kind                       string
 	lines, inspection          []string
 	migrations                 []string
+	updated, added             []string // files by name
+	current                    int      // files that need no change
 	workspace, conflict        string
 	present, managed, verified bool
 	apply                      func() error

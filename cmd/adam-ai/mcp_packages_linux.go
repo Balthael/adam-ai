@@ -46,6 +46,54 @@ var bundleExecutables = []string{"engram", "bin/codegraph", "bin/node", "", "bin
 
 type fetchArchive func(context.Context, mcpArchive) (io.ReadCloser, error)
 
+// sized is a download whose length the server announced.
+type sized struct {
+	io.ReadCloser
+	size int64
+}
+
+// meter reports how much of a download was read.
+type meter struct {
+	io.ReadCloser
+	read, size int64
+	report     func(read, size int64)
+}
+
+func (m *meter) Read(b []byte) (int, error) {
+	n, err := m.ReadCloser.Read(b)
+	m.read += int64(n)
+	m.report(m.read, m.size)
+	return n, err
+}
+
+// metered counts the archives of one package and the bytes of each.
+func metered(fetch fetchArchive, archives int, report func(part float64, detail string)) fetchArchive {
+	started := 0
+	return func(ctx context.Context, a mcpArchive) (io.ReadCloser, error) {
+		src, err := fetch(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		done, size := started, int64(0)
+		started++
+		if s, ok := src.(sized); ok {
+			size = s.size
+		}
+		return &meter{src, 0, size, func(read, size int64) {
+			part, detail := 0.0, fmt.Sprintf("downloading %d of %d", done+1, archives)
+			if size > 0 {
+				part = min(1, float64(read)/float64(size))
+			}
+			if size >= 1<<20 {
+				detail += fmt.Sprintf(", %d of %d MB", read>>20, size>>20)
+			} else if size <= 0 {
+				detail += fmt.Sprintf(", %d MB", read>>20)
+			}
+			report((float64(done)+part)/float64(archives), detail)
+		}}, nil
+	}
+}
+
 func publicArchive(ctx context.Context, a mcpArchive) (io.ReadCloser, error) {
 	client := http.Client{Timeout: 20 * time.Minute, Transport: &http.Transport{DisableKeepAlives: true}, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		u := r.URL
@@ -67,7 +115,7 @@ func publicArchive(ctx context.Context, a mcpArchive) (io.ReadCloser, error) {
 		resp.Body.Close()
 		return nil, fmt.Errorf("public archive: HTTP %d", resp.StatusCode)
 	}
-	return resp.Body, nil
+	return sized{resp.Body, resp.ContentLength}, nil
 }
 
 func unpackMCP(ctx context.Context, root string, a mcpArchive, fetch fetchArchive) error {
@@ -217,6 +265,19 @@ func installedBundle(base string, i int) bool {
 	}
 	exe, err := os.Lstat(filepath.Join(root, bundleExecutables[i]))
 	return err == nil && exe.Mode().IsRegular() && exe.Mode().Perm()&0100 != 0
+}
+
+// packageChange says what installMCP is about to do with one package.
+func packageChange(base string, i int) (version, did string) {
+	at := strings.LastIndex(bundleNames[i], "-") + 1
+	version = bundleNames[i][at:]
+	if installedBundle(base, i) {
+		return version, upToDate
+	}
+	if earlier, _ := filepath.Glob(filepath.Join(base, bundleNames[i][:at]+"*")); len(earlier) != 0 {
+		return version, "updated"
+	}
+	return version, "installed"
 }
 
 // diskFull also looks at the file system: some extraction errors do not carry

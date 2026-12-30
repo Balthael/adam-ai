@@ -402,7 +402,7 @@ Try: "Open http://testfire.net in the browser, show me the login form and sign i
 
 **Interactsh.** ProjectDiscovery publishes no MCP server. This one runs sandboxed without your project, profile or HOME, but it has internet access and can reach services on your loopback address and abstract Unix sockets. Callbacks go through a random public `oast.*` server, whose operator can see them. To use yours, export `INTERACTSH_SERVER` and `INTERACTSH_TOKEN` before starting OpenCode. The server accepts another hostname as a call argument and would send it the same token: check the `server` value before approving `create_session`.
 
-**Updating.** Run **Start installation** again: it replaces the plugin and the definition of earlier releases only if you did not edit them. An unedited registration from v0.1.3 to v0.1.6-preview.1 is enabled and its hard policy replaced. An edited registration, or one you disable later, is preserved. Engram, CodeGraph and Playwright refuse a folder with unsafe permissions; run `adam-ai --check-mcp-workspace` there.
+**Updating.** `git pull` and `./install.sh` replace only the `adam-ai` program, and show the change of version. Then run **Start installation** again. The review names what will be updated, a bar follows each step and download, and the result says whether each component was installed, updated or already up to date. It replaces the plugin and the definition of earlier releases only if you did not edit them. An unedited registration from v0.1.3 to v0.1.6-preview.1 is enabled and its hard policy replaced. An edited registration, or one you disable later, is preserved. Engram, CodeGraph and Playwright refuse a folder with unsafe permissions; run `adam-ai --check-mcp-workspace` there.
 
 ## Web testing skills
 

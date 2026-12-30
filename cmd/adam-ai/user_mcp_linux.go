@@ -45,7 +45,7 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 	if e != nil {
 		return nil, e
 	}
-	p := &mcpPanel{global: true, directory: cfg.Path(), aliases: aliases.lines()}
+	p := &mcpPanel{global: true, directory: cfg.Path(), aliases: aliases.lines(), guard: guardChange(cfg.Path())}
 	if _, e := os.Stat("/usr/bin/bwrap"); e != nil {
 		p.missing = "bubblewrap is missing, so only Burp can be registered. Run: sudo apt install bubblewrap"
 	}
@@ -80,7 +80,7 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 	}
 	p.apply = func(ctx context.Context) []string {
 		out := []string{"User MCP installation result"}
-		p.failed, p.kept = "", nil
+		p.failed, p.kept, p.guard, p.refused, p.changed, p.updated = "", nil, "", "", false, false
 		stop := func(reason string) []string {
 			p.failed = reason
 			return append(out, reason)
@@ -138,39 +138,59 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 		base := fmt.Sprintf("/proc/self/fd/%d", fd.Fd())
 		var ready []int
 		fresh := 0
+		done := map[int]string{}
 		for _, i := range ids {
 			_, kept := found[userID(i)]
 			kept = kept && !snap.migrates(i)
-			registered := func() {
+			registered := func(version, did string) {
 				ready = append(ready, i)
+				state := "already registered"
 				if kept {
 					p.kept = append(p.kept, integrationNames[i])
 				} else {
 					fresh++
+					state = "registered"
 				}
-				step(i, "ok", "")
+				p.changed, p.updated = p.changed || !kept || did != upToDate, p.updated || did == "updated"
+				switch {
+				case version == "":
+				case did == upToDate && !kept:
+					state = version + ", registered"
+				default:
+					state = version + ", " + did
+				}
+				if strings.Contains(p.rows[i].state, " / Disabled") {
+					state += "; turned off in your settings"
+				}
+				done[i] = state
+				step(i, "ok", state)
 			}
 			step(i, "running", "")
 			if i == burpMCP {
-				registered()
+				registered("", upToDate)
 				out = append(out, integrationNames[i]+": no package needed; Adam registers "+burpEndpoint,
 					"In Burp: Extensions > BApp Store > MCP Server > Install, then check Enabled in the MCP tab.")
 				continue
 			}
 			var e error
+			version, did := packageChange(base, i)
 			if ctx.Err() != nil {
 				e = errors.New("cancelled")
 			} else if p.missing != "" {
 				e = errors.New(p.missing)
 			} else {
-				e = installMCP(ctx, base, i, fetch)
+				e = installMCP(ctx, base, i, metered(fetch, len(mcpPackages[i]), func(part float64, detail string) {
+					if p.load != nil {
+						p.load(i, part, detail)
+					}
+				}))
 			}
 			if e != nil {
 				out = append(out, integrationNames[i]+": not provisioned — "+e.Error())
 				step(i, "failed", e.Error())
 				continue
 			}
-			registered()
+			registered(version, did)
 			out = append(out, integrationNames[i]+": package installed")
 		}
 		if ctx.Err() != nil {
@@ -182,13 +202,22 @@ func inspectUserMCP(home, config, data, state, exe string, cwd func() (string, e
 		if c.Check() != nil || s.Check() != nil {
 			return stop("User paths changed; no registrations added.")
 		}
+		if e := p.installPlugin(configFD); e != nil {
+			return stop("Not registered: " + e.Error())
+		}
 		if p.proxy != nil && slices.Contains(ready, playwrightMCP) {
+			before, chosen, _ := readBrowserProxy(base)
 			if e := saveBrowserProxy(base, *p.proxy); e != nil {
 				return stop("Not registered: the browser route could not be saved: " + e.Error())
 			}
-		}
-		if e := installMCPGuard(configFD); e != nil {
-			return stop("Not registered: " + e.Error())
+			if now, _, _ := readBrowserProxy(base); !chosen || now != before {
+				p.changed = true
+				route := "connects directly, not through Burp"
+				if now != "" {
+					route = "goes through Burp at " + now
+				}
+				step(playwrightMCP, "ok", done[playwrightMCP]+"; it now "+route)
+			}
 		}
 		if e := snap.publish(configFD, ready, exe); e != nil {
 			return stop("Not registered: " + e.Error())

@@ -95,7 +95,14 @@ func TestEarlierTextsUpgradeAndWithdraw(t *testing.T) {
 				for _, x := range static {
 					installText(t, x, x.resource.body+earlierText)
 				}
-				coreApply(t, s, corePreview(t, s, CoreConfig{}, remove))
+				p := corePreview(t, s, CoreConfig{}, remove)
+				if updated, added, current := p.Files(); !remove && (len(updated) != len(static) || len(added)+current != len(p.resources)-len(static) || !slices.Contains(updated, "Web Recon")) {
+					t.Errorf("updated %v, new %v, current %d", updated, added, current)
+				}
+				coreApply(t, s, p)
+				if updated, added, current := corePreview(t, s, CoreConfig{}, false).Files(); !remove && (len(updated)+len(added) != 0 || current != len(p.resources)) {
+					t.Errorf("after the update: %v, %v, %d", updated, added, current)
+				}
 				for _, x := range static {
 					if remove {
 						assertAbsent(t, x.target())

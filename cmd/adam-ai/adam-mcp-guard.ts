@@ -368,7 +368,7 @@ const programs: Record<string, Tool> = {
   ffuf: {
     flags: {
       // The name of a parameter is content to discover; its value is a guess.
-      u: (value, s) => site(value, s) && value.split("FUZZ").length === 2 && !/\?.*=[^&]*FUZZ/.test(value),
+      u: (value, s) => site(value, s) && value.split("FUZZ").length === 2 && !/(?:=|%(?:25)*3d)[^&]*FUZZ/i.test(value),
       w: list, e: word, X: oneOf("GET", "HEAD", "OPTIONS"), H: header, b: some, o: save, of: oneOf("json", "ejson", "csv", "ecsv", "md", "html"),
       x: proxy, "replay-proxy": proxy, rate: digits, t: digits, p: word, timeout: digits, maxtime: digits, "maxtime-job": digits,
       "recursion-depth": oneOf("1", "2"), mmode: word, fmode: word, mc: some, ml: some, mr: some, ms: some, mt: some, mw: some,

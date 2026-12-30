@@ -26,7 +26,8 @@ type wizard struct {
 	path, note    string // project directory, or why it is not offered
 	userPlan      setupPlan
 	projectPlan   setupPlan
-	panel         *mcpPanel
+	panel         *mcpPanel // nil when there is nothing to do for the servers or the plugin
+	edited        bool      // no server is selected and the plugin is not a released one
 	narrow        []string
 
 	mu      sync.Mutex
@@ -45,14 +46,26 @@ const (
 	archiveOption // only when started inside a folder
 )
 
-const archiveStep = "Evidence archive in this folder"
+const (
+	coreStep    = "Adam agent and skills"
+	archiveStep = "Evidence archive in this folder"
+	guardStep   = "Approval plugin"
+	upToDate    = "already up to date"
+)
+
+// Each step stays on screen for a moment, also when it has little to do.
+var stepPace = 350 * time.Millisecond
 
 type wizardItem struct {
 	label string
 	on    bool
 }
 
-type wizardStep struct{ name, state, detail string }
+type wizardStep struct {
+	name, state, detail string
+	part                float64 // done of a running step
+	since               time.Time
+}
 
 type wizardTick struct{ w *wizard }
 
@@ -248,7 +261,7 @@ func (f *setupFlow) wizardKey(key string) bool {
 // wizardReview builds every plan before anything is approved.
 func (f *setupFlow) wizardReview() {
 	w := f.wiz
-	w.panel, w.projectPlan = nil, setupPlan{}
+	w.panel, w.projectPlan, w.edited = nil, setupPlan{}, false
 	var err error
 	load := func(a *agentSetup) (setupPlan, error) {
 		if a.cfg, err = a.read(); err != nil {
@@ -285,6 +298,17 @@ func (f *setupFlow) wizardReview() {
 			w.panel.proxy = &through
 		}
 	}
+	if len(ids) == 0 && w.user.openPlugin != nil {
+		// An earlier plugin is updated also without servers.
+		panel, err := w.user.openPlugin()
+		if err != nil {
+			f.wizardProblem(err)
+			return
+		}
+		if w.edited = panel.guard == guardEdited; panel.guard == guardUpdate {
+			w.panel = panel
+		}
+	}
 	state := func(p setupPlan) string {
 		switch {
 		case p.conflict != "":
@@ -292,14 +316,28 @@ func (f *setupFlow) wizardReview() {
 		case p.apply == nil:
 			return "up to date"
 		case p.managed:
-			return "update"
+			return "update to " + release
 		}
-		return "install"
+		return "install " + release
 	}
-	lines := []string{"Review and confirm",
-		"Adam for your user: " + state(w.userPlan) + "  /  " + w.short(w.userPlan.workspace)[0]}
+	files := func(p setupPlan) (out []string) {
+		if p.managed && len(p.updated) != 0 {
+			out = append(out, "To update: "+strings.Join(p.updated, ", "))
+		}
+		if p.managed && len(p.added) != 0 {
+			out = append(out, "New: "+strings.Join(p.added, ", "))
+		}
+		return
+	}
+	lines := append([]string{"Review and confirm",
+		"Adam for your user: " + state(w.userPlan) + "  /  " + w.short(w.userPlan.workspace)[0]}, files(w.userPlan)...)
 	if w.withProject() {
-		lines = append(lines, archiveStep+": "+state(w.projectPlan)+"  /  "+w.short(w.path)[0])
+		lines = append(append(lines, archiveStep+": "+state(w.projectPlan)+"  /  "+w.short(w.path)[0]), files(w.projectPlan)...)
+	}
+	if w.panel != nil {
+		lines = append(lines, guardStep+": "+w.panel.guard)
+	} else if w.edited {
+		lines = append(lines, guardStep+": "+guardEdited)
 	}
 	details := slices.Concat([]string{"User plan"}, w.userPlan.lines)
 	if w.withProject() {
@@ -343,7 +381,11 @@ func (f *setupFlow) wizardReview() {
 	lines = append(lines, "Adam can use your terminal. It asks before each command, except its scanners inside an assessment you approve.")
 	lines = append(lines, "Your settings are kept. Adam adds only its own entries and a small plugin.")
 	for _, p := range []setupPlan{w.userPlan, w.projectPlan} {
-		lines = append(lines, p.migrations...)
+		for _, line := range p.migrations {
+			if !strings.Contains(line, " verified owned ") { // Named above.
+				lines = append(lines, line)
+			}
+		}
 		if p.conflict != "" {
 			lines = append(lines, "Conflict: "+p.conflict)
 		}
@@ -359,7 +401,7 @@ func (f *setupFlow) wizardReview() {
 }
 
 func (w *wizard) plan() {
-	w.steps = []wizardStep{{name: "Adam agent and skills"}}
+	w.steps = []wizardStep{{name: coreStep}}
 	if w.withProject() {
 		w.steps = append(w.steps, wizardStep{name: archiveStep})
 	}
@@ -367,16 +409,53 @@ func (w *wizard) plan() {
 	for _, name := range names {
 		w.steps = append(w.steps, wizardStep{name: name})
 	}
+	if w.panel != nil {
+		w.steps = append(w.steps, wizardStep{name: guardStep})
+	}
 }
 
 func (w *wizard) set(name, state, detail string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for i := range w.steps {
-		if w.steps[i].name == name {
-			w.steps[i].state, w.steps[i].detail = state, detail
+		s := &w.steps[i]
+		if s.name != name {
+			continue
 		}
+		if state == "running" {
+			s.since = time.Now()
+		} else if wait := stepPace - time.Since(s.since); wait > 0 && !w.stopped {
+			w.mu.Unlock()
+			time.Sleep(wait)
+			w.mu.Lock()
+		}
+		s.state, s.detail = state, detail
 	}
+}
+
+// summary says what installing the plan does with its files.
+func (p setupPlan) summary() string {
+	switch {
+	case len(p.updated)+len(p.added) == 0:
+		return fmt.Sprintf("%d files, %s", p.current, upToDate)
+	case len(p.updated)+p.current == 0:
+		return fmt.Sprintf("%d files installed", len(p.added))
+	}
+	return fmt.Sprintf("%d updated, %d new, %d unchanged", len(p.updated), len(p.added), p.current)
+}
+
+// outcome is the title of an installation without failures.
+func (w *wizard) outcome() string {
+	updated := len(w.userPlan.updated)+len(w.userPlan.added)+len(w.projectPlan.updated) != 0 || w.panel != nil && w.panel.updated
+	switch {
+	case !w.userPlan.managed:
+		return "Done! Adam " + release + " is installed."
+	case updated:
+		return "Done! Adam is updated to " + release + "."
+	case len(w.projectPlan.added) != 0 || w.panel != nil && w.panel.changed:
+		return "Done! Your changes were applied to Adam " + release + "."
+	}
+	return "Done! Adam " + release + " was already installed and nothing needed a change."
 }
 
 func (w *wizard) failures() (n int) {
@@ -433,10 +512,10 @@ func (w *wizard) run(ctx context.Context) {
 			w.set(name, "failed", err.Error())
 			return false
 		}
-		w.set(name, "ok", "")
+		w.set(name, "ok", p.summary())
 		return true
 	}
-	if ctx.Err() != nil || !apply("Adam agent and skills", w.user, w.userPlan) || ctx.Err() != nil {
+	if ctx.Err() != nil || !apply(coreStep, w.user, w.userPlan) || ctx.Err() != nil {
 		return
 	}
 	if w.withProject() {
@@ -444,11 +523,36 @@ func (w *wizard) run(ctx context.Context) {
 		apply(archiveStep, w.project, w.projectPlan)
 	}
 	ids, _ := w.integrations()
-	if len(ids) == 0 || ctx.Err() != nil {
+	if w.panel == nil || ctx.Err() != nil {
+		return
+	}
+	plugin := func() {
+		if w.panel.refused != "" {
+			w.set(guardStep, "failed", w.panel.refused)
+		} else if w.panel.guard != "" {
+			w.set(guardStep, "ok", w.panel.guard)
+		}
+	}
+	if len(ids) == 0 {
+		w.set(guardStep, "running", "")
+		if err := w.panel.refresh(); err != nil {
+			w.panel.refused = err.Error()
+		}
+		plugin()
 		return
 	}
 	w.panel.step = func(i int, state, detail string) { w.set(integrationNames[i], state, detail) }
+	w.panel.load = func(i int, part float64, detail string) {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		for n := range w.steps {
+			if s := &w.steps[n]; s.name == integrationNames[i] && s.state == "running" {
+				s.part, s.detail = part, detail
+			}
+		}
+	}
 	w.panel.apply(ctx)
+	plugin()
 	if w.panel.failed != "" {
 		for _, i := range ids {
 			w.mu.Lock()
@@ -529,35 +633,57 @@ func (f *setupFlow) wizardProgress() {
 	w := f.wiz
 	w.frame++
 	w.mu.Lock()
-	done, stopped, finished := w.done, w.stopped, 0
+	done, stopped, finished, part := w.done, w.stopped, 0, 0.0
 	for _, s := range w.steps {
-		if s.state == "ok" || s.state == "failed" {
+		switch s.state {
+		case "ok":
 			finished++
+		case "running":
+			part = s.part
 		}
 	}
 	total := len(w.steps)
 	w.mu.Unlock()
+	const width = 30
+	percent := (float64(finished) + part) / float64(total)
+	filled := int(width * percent)
+	bar := fmt.Sprintf("%s%s  %d / %d  %d%%", strings.Repeat("█", filled), strings.Repeat("░", width-filled), finished, total, int(100*percent))
 	if !done {
-		const width = 30
-		filled := width * finished / total
-		title := "Installing"
+		title := "Installing Adam " + release
+		if w.userPlan.managed {
+			title = "Updating Adam to " + release
+		}
 		if stopped {
 			title = "Cancelling: the current step is finishing"
 		}
-		f.lines = append([]string{title,
-			fmt.Sprintf("%s%s  %d / %d", strings.Repeat("█", filled), strings.Repeat("░", width-filled), finished, total)}, w.stepLines()...)
+		f.lines = append([]string{title, bar}, w.stepLines()...)
 		return
 	}
-	title := "Done! Adam is ready."
+	title := w.outcome()
 	if n := w.failures(); n != 0 {
 		title = fmt.Sprintf("Completed with errors: %d of %d not installed", n, total)
 		if stopped {
 			title = fmt.Sprintf("Installation cancelled: %d of %d not installed", n, total)
 		}
 	}
-	f.show("wiz-done", append([]string{title}, w.stepLines()...)...)
-	if w.panel != nil && len(w.panel.kept) != 0 {
-		f.lines = append(f.lines, "Your existing registrations were kept as they are: "+strings.Join(w.panel.kept, ", "))
+	f.show("wiz-done", append([]string{title, bar}, w.stepLines()...)...)
+	for i, p := range []setupPlan{w.userPlan, w.projectPlan} {
+		if !p.managed || !w.installed([]string{coreStep, archiveStep}[i]) {
+			continue // A first installation needs no list.
+		}
+		where := []string{"", " in this folder"}[i]
+		if len(p.updated) != 0 {
+			f.lines = append(f.lines, "Updated"+where+": "+strings.Join(p.updated, ", "))
+		}
+		if len(p.added) != 0 {
+			f.lines = append(f.lines, "New"+where+": "+strings.Join(p.added, ", "))
+		}
+	}
+	if w.edited {
+		f.lines = append(f.lines, guardStep+": "+guardEdited)
+	}
+	if w.userPlan.managed {
+		f.lines = append(f.lines, "Your own settings and models stay as you had them.")
 	}
 	f.lines = append(f.lines, "", "Next steps")
 	if w.coreFailed() {

@@ -103,6 +103,21 @@ func (p CorePlan) Changes() bool {
 	return slices.ContainsFunc(p.resources, Plan.Changes) || slices.ContainsFunc(p.publicRoles, Plan.Changes)
 }
 
+// Files names what an approved installation does with each file.
+func (p CorePlan) Files() (updated, added []string, current int) {
+	for _, part := range p.resources {
+		switch {
+		case !part.Changes():
+			current++
+		case part.migrating:
+			updated = append(updated, part.resource.name)
+		default:
+			added = append(added, part.resource.name)
+		}
+	}
+	return
+}
+
 func (s Site) coreRouting(cfg CoreConfig) (Site, error) {
 	body, err := cfg.document()
 	s.resource = resource{id: coreRoutingID, name: "Core routing preferences", path: "core-preferences.json", body: body, localConfig: true}

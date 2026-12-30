@@ -9,6 +9,7 @@ Tests: functional tests of the code run here with fake tools that send no traffi
 - S4 · Installations up to `.10` are recognized and upgraded; edited files are preserved.
 - S5 · «las pruebas las hago yo manualmente porque opus no tiene permiso para ejecutar pruebas de penetracion, eso lo hago yo».
 - S6 · Afterwards: API skills and web gaps, then network, Active Directory, cloud and mobile. Third-party skills are references, not copies.
+- S7 · «si hay una nueva version y vuelve a instalar debe haber una barra de progreo y se deben actualizar los archivos porque el instalador no indica nada, solo indica que ya existen»: installing a new version over another shows the progress, updates the files and says what was updated, added or already current.
 
 ## Tasks
 - T1 · S1, S2 · inline, done · command check and budget in the plugin. Risk: item 2 (permission decisions).
@@ -16,6 +17,7 @@ Tests: functional tests of the code run here with fake tools that send no traffi
 - T3 · S3 · inline, done · skill `adam-scan-tools`, changes to recon, assessment and configuration.
 - T4 · S1, S5 · inline, done · ADR 0012, `adam-ai.md`, guide, installer text, real host with fake tools.
 - T5 · S1-S5 · done · verifier, package `v0.1.6-preview.11`.
+- T6 · S7 · inline, done · progress and result of an update in `install.sh` and in the configurator, version `v0.1.6-preview.12`. Risk: item 5 (installer) and item 2 (one check of the plugin).
 
 ## Log
 L1 · 2026-12-30 · Owner, verbatim: «Pero aunque adam no tiene terminal opencode si tiene terminal y puede ejecutar herramientas», then «construyelo asi, pero las pruebas las hago yo manualmente porque opus no tiene permiso para ejecutar pruebas de penetracion, eso lo hago yo».
@@ -35,3 +37,11 @@ L9 · Owner authorized commits, tag, prerelease and push of `v0.1.6-preview.11`:
 L10 · RDD granted for `d2f7ea05d..3b8261cf5` (risk, resilience, reliability). Two corroborated CRITICAL roots, fixed in `c58418c47` with RED first: nuclei splits `-u` at commas, and an approval stored by `.8` to `.10` covered the scanners that cost no requests. Approved and acknowledged. Its warnings were then fixed too, RED first: values that nuclei, httpx and subfinder read from a file, lists for the value of a parameter, headers that change the path, a scan that outlasts the approval, a folder where the evidence cannot be saved, and `-sa` and `--auto-bail` in the taught forms. The refund and the background scan are now checked in the real host. Accepted: the rate is for each command, and the prompt says so.
 
 L11 · RDD granted for `c58418c47..HEAD` (risk): approved and acknowledged, with one warning left for the next version: apply `=[^&]*FUZZ` to the whole address, so that a parameter inside the path also asks. It is declared in the release notes.
+
+L12 · Published: tag, prerelease and `main` at `5ae1c5a87`. The public download is identical and installs. Next: the owner's results in Kali, the parameter inside a path, then the API skills (S6).
+
+L13 · 2026-12-30 · Owner, verbatim: «no voy a probar esto hasta que validemos esto, si hay una nueva version y vuelve a instalar debe haber una barra de progreo y se deben actualizar los archivos porque el instalador no indica nada, solo indica que ya existen», with the screen «Done! Adam is ready. … Your existing registrations were kept as they are: Engram, CodeGraph, Playwright, Burp Suite MCP, Interactsh».
+L14 · Finding: the files were updated, but nothing on screen said so. The bar counted components, so an update passed in an instant, and the plugin was replaced without a line of its own. RED first; then driven with the released `.10` and `.11` in a temporary account: `.10` to `.12` shows 4 files updated, 1 new and the plugin; `.11` to `.12`, only the plugin; a repeat, no change; a clean installation moves inside each download. A parameter inside the path now asks too (the limit declared in `.11`). CI of `.11`: only the three inherited failures.
+L15 · Independent verifier on S4 and S7: S4 met; S7 unmet by two false «nothing needed a change»: an earlier plugin with no server selected, which stayed old, and a change of the browser's route. Both and eight follow-ups were reproduced RED and fixed: the plugin is now updated also without servers, the route is named, the title tells an update from a change of options, the plugin's line gives its own cause, a failure is not progress, a server turned off by the operator is named, `install.sh` explains an unreadable program and repeats the pending step, and an encoded `;pin%3DFUZZ` asks.
+L16 · Recheck: the route closed; the plugin still open when the package folder is unsafe or the settings cannot be read, because that error was dropped. RED for both, then fixed at the root: the plugin's check and update no longer depend on the packages or the registrations. The route is now saved only after the plugin is in place.
+L17 · Owner accepted the screen and authorized commits, tag, prerelease and push of `v0.1.6-preview.12`: «Sí, publicar la .12». RDD consent is asked apart.

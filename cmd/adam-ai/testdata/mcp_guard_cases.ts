@@ -343,7 +343,7 @@ for (const [want, command, grant] of [
   // nuclei splits its targets at each comma.
   ["asks", N.replace("https://app.example", "https://app.example/,https://other.example/")], ["asks", N.replace("https://app.example", "'https://app.example/?a=1,other.example'")],
   // A list for the value of a parameter guesses it, whatever its name.
-  ...["?clave=FUZZ", "?a=1&p%61ss=FUZZ", "?id=user-FUZZ"].map(q => ["asks", F.replace("http://app.example/FUZZ", "'http://app.example/" + q + "'")]), ["runs", F.replace("http://app.example/FUZZ", "'http://app.example/?a=1&FUZZ=1'")],
+  ...["?clave=FUZZ", "?a=1&p%61ss=FUZZ", "?id=user-FUZZ", "cart;pin=FUZZ", "users(id=FUZZ)", "cart;pin%3DFUZZ", "cart;pin%253dFUZZ"].map(q => ["asks", F.replace("http://app.example/FUZZ", "'http://app.example/" + q + "'")]), ["runs", F.replace("http://app.example/FUZZ", "'http://app.example/?a=1&FUZZ=1'")],
   ["asks", F + " -H 'X-Original-URL: /admin'"], ["asks", X + " -H 'X-Rewrite-Url: /admin'"], ["runs", F + " -H 'X-Trace: a'"],
   // Adam can put these right without the operator.
   ["fix", WW.replace("https://app.example/", "app.example")], ["fix", N.replace("https://app.example", "app.example")], ["fix", X.replace("https://app.example", "app.example,www.app.example")], ["fix", F.replace("http://app.example/", "app.example/")],

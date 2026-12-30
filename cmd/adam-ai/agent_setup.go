@@ -16,6 +16,7 @@ type agentSetup struct {
 	permissions       func(project bool, approved []string) ([]string, error)
 	openMCP           func() (*mcpPanel, error)
 	openUserMCP       func() (*mcpPanel, error)
+	openPlugin        func() (*mcpPanel, error)
 	browserProxy      func() (string, bool, error) // saved Playwright route
 	mcpNotice         string
 	workspace, memory string

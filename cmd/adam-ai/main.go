@@ -31,6 +31,8 @@ OpenCode ejecuta --user-mcp para conectar los servidores locales registrados.
 una terminal ofrece corregir la raíz 0775 de un proyecto personal bajo HOME con padres seguros.
 `
 
+const release = "v0.1.6-preview.12"
+
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -39,7 +41,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case len(args) == 1 && args[0] == "--help":
 		report = help
 	case len(args) == 1 && args[0] == "--version":
-		report = "Adam-AI v0.1.6-preview.11\n"
+		report = "Adam-AI " + release + "\n"
 	case len(args) == 1 && args[0] == "--check-mcp-workspace":
 		return checkMCPWorkspace(stdout, stderr)
 	case len(args) == 2 && args[0] == "--user-mcp":

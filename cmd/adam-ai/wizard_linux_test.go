@@ -29,6 +29,9 @@ type wizardFixture struct {
 func newWizardFixture(t *testing.T, group os.FileMode) *wizardFixture {
 	t.Helper()
 	t.Setenv("XDG_DATA_HOME", "") // Never the operator's own choices.
+	pace := stepPace
+	stepPace = 0
+	t.Cleanup(func() { stepPace = pace })
 	root := mcpFixtureRoot(t)
 	home, config, _ := globalMCPFixture(t, root, "/opt/fixture-adam")
 	project := filepath.Join(home, "engagement")
@@ -143,7 +146,8 @@ func TestGuidedInstallWithArrowsAndEnter(t *testing.T) {
 		t.Fatal("written before approval")
 	}
 	x.approve()
-	x.want("Done!", "MCP Server", "adam-orchestrator")
+	x.want("Done! Adam "+release+" is installed.", strings.Repeat("█", 30)+"  8 / 8  100%", "files installed",
+		"✓ Engram: 3.7.2, registered", "✓ Burp Suite MCP: registered", "✓ "+guardStep+": installed", "MCP Server", "adam-orchestrator")
 	for _, path := range []string{agent, filepath.Join(x.project, ".opencode/agents/adam-orchestrator.md"),
 		filepath.Join(x.home, ".config/opencode/plugins", mcpGuardFile)} {
 		if _, err := os.Stat(path); err != nil {
@@ -165,9 +169,199 @@ func TestGuidedInstallWithArrowsAndEnter(t *testing.T) {
 	x.choose("Continue")
 	x.want("up to date")
 	x.approve()
-	x.want("Done!")
+	s := x.want("Done! Adam "+release+" was already installed and nothing", "✓ Burp Suite MCP: already registered", "8 / 8  100%", "files, already up to date",
+		"✓ Engram: 3.7.2, already up to date", "✓ "+guardStep+": already up to date")
+	if strings.Contains(s, "kept as they are") || strings.Contains(s, "Updated:") || strings.Contains(s, "New:") {
+		t.Fatal("an unchanged installation is not clear:\n" + s)
+	}
 	if again, _ := os.ReadFile(filepath.Join(x.home, ".config/opencode/opencode.jsonc")); string(again) != string(raw) {
 		t.Fatal("second run rewrote the settings")
+	}
+}
+
+// An update says which files it replaced, which it added and which were current.
+func TestGuidedUpdateNamesWhatChanged(t *testing.T) {
+	x := newWizardFixture(t, 0)
+	x.enter()
+	x.choose("Continue")
+	x.approve()
+	x.want("Done!")
+	released, err := os.ReadFile("testdata/adam-mcp-guard-v0.1.6-preview.11.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard := filepath.Join(x.home, ".config/opencode/plugins", mcpGuardFile)
+	if err := os.WriteFile(guard, released, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// This skill did not exist in the earlier version.
+	skill := filepath.Join(x.home, ".config/opencode/skills/adam-scan-tools.md")
+	var receipts []string
+	_ = filepath.WalkDir(x.home, func(path string, _ os.DirEntry, _ error) error {
+		if filepath.Base(path) == "adam-scan-tools.json" {
+			receipts = append(receipts, path)
+		}
+		return nil
+	})
+	if len(receipts) != 1 {
+		t.Fatal("receipts:", receipts)
+	}
+	for _, path := range append(receipts, skill) {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	x.choose("Main menu")
+	x.choose("Start installation")
+	x.choose("Continue")
+	x.want("Adam for your user: update to "+release, "New: Scan Tools", guardStep+": update to "+release)
+	w := x.m.setup.wiz
+	w.userPlan.updated, w.userPlan.current = []string{"Web Assessment"}, w.userPlan.current-1
+	x.approve()
+	x.want("Done! Adam is updated to "+release+".", "7 / 7  100%", "✓ Adam agent and skills: 1 updated, 1 new, ", " unchanged",
+		"✓ "+guardStep+": updated", "✓ Engram: 3.7.2, already up to date", "Updated: Web Assessment", "New: Scan Tools")
+	if b, err := os.ReadFile(guard); err != nil || string(b) != mcpGuard {
+		t.Fatal("the plugin was not updated", err)
+	}
+	if _, err := os.Stat(skill); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Found by an independent review: each of these changed something, or did not,
+// and the result said otherwise.
+func TestResultNeverHidesAChange(t *testing.T) {
+	const nothing = "nothing needed a change"
+	const route = "Send Playwright through Burp"
+	old, err := os.ReadFile("testdata/adam-mcp-guard-v0.1.6-preview.11.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// run installs, changes the plugin or the settings, toggles some options and
+	// installs again.
+	run := func(t *testing.T, prepare func(x *wizardFixture, guard string), toggle ...string) (*wizardFixture, string) {
+		x := newWizardFixture(t, 0)
+		x.enter()
+		x.choose("Continue")
+		x.approve()
+		x.want("Done!")
+		if prepare != nil {
+			prepare(x, filepath.Join(x.home, ".config/opencode/plugins", mcpGuardFile))
+		}
+		x.choose("Main menu")
+		x.choose("Start installation")
+		for _, name := range toggle {
+			x.choose(name)
+		}
+		x.choose("Continue")
+		x.approve()
+		return x, strings.Join(x.m.setup.lines, "\n")
+	}
+	write := func(body string) func(*wizardFixture, string) {
+		return func(x *wizardFixture, guard string) {
+			if err := os.WriteFile(guard, []byte(body), 0600); err != nil {
+				x.t.Fatal(err)
+			}
+		}
+	}
+	for _, tt := range []struct {
+		name    string
+		prepare func(*wizardFixture, string)
+		toggle  []string
+		want    []string
+		not     []string
+		plugin  string
+	}{
+		{"the plugin without servers", write(string(old)), integrationNames, []string{"Done! Adam is updated to " + release, "✓ " + guardStep + ": updated"}, []string{nothing}, mcpGuard},
+		{"the plugin with an unsafe package folder", func(x *wizardFixture, guard string) {
+			write(string(old))(x, guard)
+			tools := filepath.Join(x.home, ".local/share/adam-ai/mcp-tools")
+			if os.Rename(tools, tools+"-moved") != nil || os.Symlink(tools+"-moved", tools) != nil {
+				x.t.Fatal("no link")
+			}
+		}, integrationNames, []string{"Done! Adam is updated to " + release, "✓ " + guardStep + ": updated"}, []string{nothing}, mcpGuard},
+		{"the plugin with settings that cannot be read", func(x *wizardFixture, guard string) {
+			write(string(old))(x, guard)
+			if err := os.WriteFile(filepath.Join(x.home, ".config/opencode/opencode.jsonc"), []byte(`{"mcp":{"servers":[]}}`), 0600); err != nil {
+				x.t.Fatal(err)
+			}
+		}, integrationNames, []string{"Done! Adam is updated to " + release, "✓ " + guardStep + ": updated"}, []string{nothing}, mcpGuard},
+		{"the route with an edited plugin", write("// mine"), []string{route}, []string{"Completed with errors", "✗ Playwright: Not registered: plugins/"}, nil, "// mine"},
+		{"an edited plugin without servers", write("// mine"), integrationNames, []string{guardStep + ": changed since it was installed: it is kept"}, []string{"updated"}, "// mine"},
+		{"an edited plugin", write("// mine"), nil, []string{"Completed with errors", "✗ " + guardStep + ": plugins/" + mcpGuardFile}, []string{guardStep + ": " + notReached}, "// mine"},
+		{"the route", nil, []string{route}, []string{"Done! Your changes were applied to Adam " + release, "already up to date; it now connects directly, not through Burp"}, []string{nothing, "updated to"}, mcpGuard},
+		{"the archive alone", nil, []string{archiveChoice}, []string{"Done! Your changes were applied to Adam " + release, "✓ " + archiveStep}, []string{nothing, "updated to"}, mcpGuard},
+		{"a server turned off by the operator", func(x *wizardFixture, _ string) {
+			path := filepath.Join(x.home, ".config/opencode/opencode.jsonc")
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				x.t.Fatal(err)
+			}
+			at := strings.Index(string(raw), `"`+userID(burpMCP)+`"`)
+			at += strings.Index(string(raw)[at:], "{") + 1
+			if err := os.WriteFile(path, []byte(string(raw)[:at]+`"disabled": true,`+strings.Replace(string(raw)[at:], `"disabled": false,`, "", 1)), 0600); err != nil {
+				x.t.Fatal(err)
+			}
+		}, nil, []string{"✓ Burp Suite MCP: already registered; turned off in your settings"}, nil, mcpGuard},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			x, s := run(t, tt.prepare, tt.toggle...)
+			for _, part := range tt.want {
+				if !strings.Contains(s, part) {
+					t.Errorf("missing %q in:\n%s", part, s)
+				}
+			}
+			for _, part := range tt.not {
+				if strings.Contains(s, part) {
+					t.Errorf("false %q in:\n%s", part, s)
+				}
+			}
+			if b, err := os.ReadFile(filepath.Join(x.home, ".config/opencode/plugins", mcpGuardFile)); err != nil || string(b) != tt.plugin {
+				t.Error("wrong plugin on disk", err)
+			}
+			// The route is beside the packages, so that folder has to be safe.
+			if saved, _, err := savedBrowserProxy(x.home, ""); !strings.Contains(tt.name, "unsafe") && ((tt.name == "the route") == (saved == burpProxy) || err != nil) {
+				t.Errorf("wrong route: %q %v", saved, err)
+			}
+		})
+	}
+}
+
+// The bar also moves inside a long download.
+func TestProgressCountsTheDownload(t *testing.T) {
+	x := newWizardFixture(t, 0)
+	if err := os.RemoveAll(filepath.Join(x.home, ".local/share/adam-ai/mcp-tools", bundleNames[0])); err != nil {
+		t.Fatal(err)
+	}
+	body := strings.Repeat("x", 3<<20)
+	p, err := inspectUserMCP(x.home, "", "", "", "/opt/fixture-adam", func() (string, error) { return "", errors.New("none") },
+		func(context.Context, mcpArchive) (io.ReadCloser, error) {
+			return sized{io.NopCloser(strings.NewReader(body)), int64(len(body))}, nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen []string
+	last := 0.0
+	p.load = func(i int, part float64, detail string) {
+		if i != 0 || part < last || part > 1 {
+			t.Fatal("wrong progress", i, part, last)
+		}
+		last = part
+		seen = append(seen, detail)
+	}
+	p.apply(t.Context())
+	if last != 1 || seen[len(seen)-1] != "downloading 1 of 1, 3 of 3 MB" {
+		t.Fatal(last, seen[len(seen)-1])
+	}
+	failed := setupFlow{wiz: &wizard{steps: []wizardStep{{state: "ok"}, {state: "failed"}, {}}}}
+	if failed.wizardProgress(); !strings.Contains(failed.lines[1], "1 / 3  33%") {
+		t.Fatal("a failure counts as progress:", failed.lines[1])
+	}
+	f := setupFlow{wiz: &wizard{steps: []wizardStep{{name: "a", state: "ok"}, {name: "b", state: "running", part: .5, detail: "downloading"}, {name: "c"}}}}
+	f.wizardProgress()
+	if want := strings.Repeat("█", 15) + strings.Repeat("░", 15) + "  1 / 3  50%"; f.lines[1] != want {
+		t.Fatalf("%q, expected %q", f.lines[1], want)
 	}
 }
 
@@ -428,7 +622,7 @@ func TestCancellingStopsTheInstallation(t *testing.T) {
 		return err
 	}
 	x.approve()
-	x.want("Installation cancelled: 5 of 6", "✓ Adam agent and skills", "Engram: cancelled", "Try again")
+	x.want("Installation cancelled: 6 of 7", "✓ Adam agent and skills", "Engram: cancelled", "Try again")
 	x.missing(filepath.Join(x.project, ".opencode"), filepath.Join(x.home, ".config/opencode/plugins"))
 	raw, _ := os.ReadFile(filepath.Join(x.home, ".config/opencode/opencode.jsonc"))
 	if strings.Contains(string(raw), "adam_user_") {

@@ -192,6 +192,9 @@ func (m menu) setupView(w, h int) string {
 	}
 	if strings.HasPrefix(m.setup.screen, "wiz-") {
 		header = title.Render("ADAM-AI") + "  /  " + subtle.Render("INSTALLATION")
+		if w >= 60 {
+			header += subtle.Render("  " + release)
+		}
 	}
 	footer := m.footer(w, h)
 	rows, room := m.setupRows(w, h)
