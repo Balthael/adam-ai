@@ -836,6 +836,21 @@ type fullDisk struct{}
 func (fullDisk) Read([]byte) (int, error) { return 0, unix.ENOSPC }
 func (fullDisk) Close() error             { return nil }
 
+func TestAPackageSaysWhetherItIsNewOrUpdated(t *testing.T) {
+	base := t.TempDir()
+	check := func(want string) {
+		t.Helper()
+		if version, did := packageChange(base, playwrightMCP); version != "0.0.88" || did != want {
+			t.Fatalf("%s %s, expected %s", version, did, want)
+		}
+	}
+	check("installed")
+	if err := os.Mkdir(filepath.Join(base, "playwright-0.0.80"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	check("updated")
+}
+
 func TestAFullDiskIsNamed(t *testing.T) {
 	err := installMCP(t.Context(), t.TempDir(), playwrightMCP, func(context.Context, mcpArchive) (io.ReadCloser, error) { return fullDisk{}, nil })
 	if err == nil || !strings.Contains(err.Error(), "disk space") {
