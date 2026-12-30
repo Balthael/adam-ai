@@ -186,7 +186,7 @@ func TestServersNeedTheGuardPlugin(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The plugins of earlier releases are upgraded: their exact bytes only.
-	for _, version := range []string{"7", "9", ""} { // The last run finds its own file.
+	for _, version := range []string{"7", "9", "10", ""} { // The last run finds its own file.
 		if version != "" {
 			released, err := os.ReadFile("testdata/adam-mcp-guard-v0.1.6-preview." + version + ".ts")
 			if err != nil {
