@@ -33,3 +33,5 @@ L8 · `v0.1.6-preview.11` prepared locally: reproducible binary `a873a373…`, p
 L9 · Owner authorized commits, tag, prerelease and push of `v0.1.6-preview.11`: «Sí, publicar la .11». RDD consent is asked apart.
 
 L10 · RDD granted for `d2f7ea05d..3b8261cf5` (risk, resilience, reliability). Two corroborated CRITICAL roots, fixed in `c58418c47` with RED first: nuclei splits `-u` at commas, and an approval stored by `.8` to `.10` covered the scanners that cost no requests. Approved and acknowledged. Its warnings were then fixed too, RED first: values that nuclei, httpx and subfinder read from a file, lists for the value of a parameter, headers that change the path, a scan that outlasts the approval, a folder where the evidence cannot be saved, and `-sa` and `--auto-bail` in the taught forms. The refund and the background scan are now checked in the real host. Accepted: the rate is for each command, and the prompt says so.
+
+L11 · RDD granted for `c58418c47..HEAD` (risk): approved and acknowledged, with one warning left for the next version: apply `=[^&]*FUZZ` to the whole address, so that a parameter inside the path also asks. It is declared in the release notes.
