@@ -115,6 +115,11 @@ func (p CorePlan) Files() (updated, added []string, current int) {
 			added = append(added, part.resource.name)
 		}
 	}
+	for _, old := range p.publicRoles {
+		if old.Changes() {
+			updated = append(updated, old.resource.name+" (former public file)")
+		}
+	}
 	return
 }
 

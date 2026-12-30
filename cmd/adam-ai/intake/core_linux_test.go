@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -410,6 +411,10 @@ func TestCoreMigratesOnlyApprovedOwnedPublicRoles(t *testing.T) {
 			mustApply(t, orch, false)
 			before := image(t, s.lab)
 			p := corePreview(t, s, CoreConfig{}, false)
+			// The former public files are withdrawn, so they count as a change too.
+			if updated, _, _ := p.Files(); !slices.Contains(updated, "Adam Analyst (former public file)") || !slices.Contains(updated, "Adam Reviewer (former public file)") {
+				t.Errorf("a withdrawn file is not named: %v", updated)
+			}
 			if p.Conflict != "" || p.Verified || !p.Present || !p.Managed || !p.Changes() || len(p.Migrations) != 2 {
 				t.Fatal("no migration plan", p.Lines)
 			}
